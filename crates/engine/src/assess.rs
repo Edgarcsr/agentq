@@ -4,6 +4,7 @@
 use crate::finding::{Confidence, Finding, Purpose, QuantumRisk};
 use crate::i18n::Lang;
 use crate::knowledge::{Attack, KnowledgeBase};
+use crate::mosca::Mosca;
 use serde::{Deserialize, Serialize};
 
 /// How soon a finding should be addressed.
@@ -32,6 +33,10 @@ pub struct Assessment {
     pub risk: QuantumRisk,
     pub attack: Attack,
     pub urgency: Urgency,
+    /// Mosca's `x + y - z` in years for a quantum-broken algorithm; positive
+    /// means the migration is already late. `None` when Shor does not apply.
+    #[serde(default)]
+    pub margin_years: Option<i32>,
     /// Why the use is (or is not) a problem.
     pub explanation: String,
     pub recommendations: Vec<Recommendation>,
@@ -39,11 +44,24 @@ pub struct Assessment {
     pub advice: Vec<String>,
 }
 
-/// Assesses `finding` against `knowledge`, writing the advice in `lang`.
-/// Returns `None` when the algorithm is not in the knowledge base.
+/// Assesses `finding` against `knowledge`, writing the advice in `lang`, with
+/// the default [`Mosca`] years. Returns `None` when the algorithm is not in the
+/// knowledge base.
 pub fn assess(finding: &Finding, knowledge: &KnowledgeBase, lang: Lang) -> Option<Assessment> {
+    assess_with(finding, knowledge, lang, &Mosca::default())
+}
+
+/// Like [`assess`], with the urgency decided by `mosca`.
+pub fn assess_with(
+    finding: &Finding,
+    knowledge: &KnowledgeBase,
+    lang: Lang,
+    mosca: &Mosca,
+) -> Option<Assessment> {
     let algorithm = knowledge.get(&finding.algorithm)?;
-    let mut urgency = urgency(algorithm.risk, finding.purpose);
+    let mut urgency = mosca.urgency(algorithm.risk, finding.purpose);
+    let margin_years =
+        (algorithm.risk == QuantumRisk::Broken).then(|| mosca.margin(finding.purpose));
     // A package in a manifest can do this; it does not say the code does. The
     // unknown purpose is not read as the worst case there: what is declared
     // is at most medium, and what only a lockfile lists, as a dependency of a
@@ -90,6 +108,7 @@ pub fn assess(finding: &Finding, knowledge: &KnowledgeBase, lang: Lang) -> Optio
         risk: algorithm.risk,
         attack: algorithm.attack.clone(),
         urgency,
+        margin_years,
         explanation,
         recommendations,
         advice,
@@ -98,9 +117,19 @@ pub fn assess(finding: &Finding, knowledge: &KnowledgeBase, lang: Lang) -> Optio
 
 /// Assesses every finding, dropping those whose algorithm is unknown.
 pub fn assess_all(findings: &[Finding], knowledge: &KnowledgeBase, lang: Lang) -> Vec<Assessment> {
+    assess_all_with(findings, knowledge, lang, &Mosca::default())
+}
+
+/// Like [`assess_all`], with the urgency decided by `mosca`.
+pub fn assess_all_with(
+    findings: &[Finding],
+    knowledge: &KnowledgeBase,
+    lang: Lang,
+    mosca: &Mosca,
+) -> Vec<Assessment> {
     findings
         .iter()
-        .filter_map(|finding| assess(finding, knowledge, lang))
+        .filter_map(|finding| assess_with(finding, knowledge, lang, mosca))
         .collect()
 }
 
@@ -114,7 +143,15 @@ pub fn relocalize(
 ) -> Vec<Assessment> {
     assessments
         .into_iter()
-        .map(|old| assess(&old.finding, knowledge, lang).unwrap_or(old))
+        .map(|old| match assess(&old.finding, knowledge, lang) {
+            // The urgency was decided with the years of the original run.
+            Some(new) => Assessment {
+                urgency: old.urgency,
+                margin_years: old.margin_years,
+                ..new
+            },
+            None => old,
+        })
         .collect()
 }
 
@@ -123,22 +160,6 @@ pub fn relocalize(
 fn small_classical_key(algorithm: &str, key_size: Option<u32>) -> Option<u32> {
     let bits = key_size?;
     (matches!(algorithm, "rsa" | "dsa" | "dh") && bits < 2048).then_some(bits)
-}
-
-fn urgency(risk: QuantumRisk, purpose: Purpose) -> Urgency {
-    match (risk, purpose) {
-        (QuantumRisk::Safe, _) => Urgency::None,
-        (QuantumRisk::Weakened, _) => Urgency::Low,
-        // Recorded traffic can be decrypted later, so confidentiality comes first.
-        // An unknown purpose is treated as the worse case.
-        (QuantumRisk::Broken, Purpose::KeyExchange | Purpose::Encryption | Purpose::Unknown) => {
-            Urgency::High
-        }
-        (
-            QuantumRisk::Broken,
-            Purpose::Signature | Purpose::Hash | Purpose::Mac | Purpose::KeyDerivation,
-        ) => Urgency::Medium,
-    }
 }
 
 fn purpose_context(risk: QuantumRisk, purpose: Purpose, lang: Lang) -> Option<&'static str> {
@@ -325,6 +346,46 @@ mod tests {
         let assessments = assess_all(&findings, KnowledgeBase::embedded(), Lang::En);
         assert_eq!(assessments.len(), 1);
         assert_eq!(assessments[0].finding.algorithm, "rsa");
+    }
+
+    #[test]
+    fn the_years_of_mosca_decide_the_urgency_and_the_margin() {
+        let kb = KnowledgeBase::embedded();
+        let signature = finding("ecdsa", Purpose::Signature);
+        let default = assess(&signature, kb, Lang::En).unwrap();
+        assert_eq!(default.urgency, Urgency::Medium);
+        assert_eq!(default.margin_years, Some(-1));
+
+        let long_lived = Mosca {
+            authenticity_years: 20,
+            ..Mosca::default()
+        };
+        let late = assess_with(&signature, kb, Lang::En, &long_lived).unwrap();
+        assert_eq!(late.urgency, Urgency::High);
+        assert_eq!(late.margin_years, Some(16));
+
+        // Only what Shor breaks has a margin.
+        assert_eq!(assess_one("aes-128", Purpose::Encryption).margin_years, None);
+        assert_eq!(assess_one("ml-kem", Purpose::KeyExchange).margin_years, None);
+    }
+
+    #[test]
+    fn relocalizing_keeps_the_urgency_of_the_original_years() {
+        let kb = KnowledgeBase::embedded();
+        let long_lived = Mosca {
+            authenticity_years: 20,
+            ..Mosca::default()
+        };
+        let late = assess_with(
+            &finding("ecdsa", Purpose::Signature),
+            kb,
+            Lang::En,
+            &long_lived,
+        )
+        .unwrap();
+        let moved = relocalize(vec![late], kb, Lang::PtBr);
+        assert_eq!(moved[0].urgency, Urgency::High);
+        assert_eq!(moved[0].margin_years, Some(16));
     }
 
     #[test]
