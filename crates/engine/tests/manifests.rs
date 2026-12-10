@@ -4,7 +4,11 @@ use engine::i18n::Lang;
 use std::path::Path;
 
 fn fixture() -> std::path::PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("tests/fixtures/node_manifests")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("tests/fixtures/node_manifests")
 }
 
 #[test]

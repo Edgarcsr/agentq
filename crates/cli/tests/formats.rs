@@ -3,7 +3,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn root(name: &str) -> PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join(name)
 }
 
 fn run(folder: &str, args: &[&str]) -> Output {

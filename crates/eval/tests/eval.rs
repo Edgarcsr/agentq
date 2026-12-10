@@ -2,11 +2,19 @@ use eval::evaluate;
 use std::path::Path;
 
 fn corpus() -> std::path::PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("eval/corpus/node")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("eval/corpus/node")
 }
 
 fn python_corpus() -> std::path::PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("eval/corpus/python")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("eval/corpus/python")
 }
 
 /// Regression guard for the quality measured on the annotated Node corpus.

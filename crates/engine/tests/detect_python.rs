@@ -16,7 +16,10 @@ fn detect(source: &str) -> Vec<Found> {
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .unwrap()
             .join("tests/fixtures/python_crypto")
             .join(name),
     )

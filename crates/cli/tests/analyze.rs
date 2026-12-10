@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
         .join("tests/fixtures")
         .join(name)
 }
@@ -170,7 +173,11 @@ fn tui_cannot_be_combined_with_a_report_format() {
 
 #[test]
 fn sample_shop_covers_every_urgency_level() {
-    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("samples/node-shop");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("samples/node-shop");
     let output = Command::new(env!("CARGO_BIN_EXE_agentq"))
         .env("AGENTQ_HOME", "/nonexistent/agentq-tests")
         .arg(&root)

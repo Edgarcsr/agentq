@@ -449,7 +449,11 @@ fn started(
 }
 
 fn sample() -> std::path::PathBuf {
-    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).join("samples/node-shop")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("samples/node-shop")
 }
 
 #[test]
