@@ -1,9 +1,10 @@
 use clap::{Parser, ValueEnum};
-use engine::analysis::analyze_directory_with;
+use engine::analysis::analyze_directory_using;
 use engine::assess::Urgency;
 use engine::finding::{Confidence, QuantumRisk};
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
+use engine::mosca::Mosca;
 use engine::report::{Format, Report, render};
 use std::fs;
 use std::path::PathBuf;
@@ -41,6 +42,25 @@ struct Args {
     #[arg(long, value_enum, value_name = "URGENCY")]
     fail_on: Option<UrgencyArg>,
 
+    /// Years the data protected by key exchange and encryption must stay secret
+    /// (Mosca's x for confidentiality; default 10).
+    #[arg(long, value_name = "YEARS")]
+    confidentiality_years: Option<u32>,
+
+    /// Years a signature, hash, MAC or derived key must stay trustworthy
+    /// (Mosca's x for authenticity; default 3).
+    #[arg(long, value_name = "YEARS")]
+    authenticity_years: Option<u32>,
+
+    /// Years the migration takes (Mosca's y; default 5).
+    #[arg(long, value_name = "YEARS")]
+    migration_years: Option<u32>,
+
+    /// Years until a quantum computer breaks the algorithm (Mosca's z;
+    /// default 9, the 2035 deadline of NIST IR 8547).
+    #[arg(long, value_name = "YEARS")]
+    quantum_years: Option<u32>,
+
     /// Language of the interface and reports: en or pt-BR (default: from the
     /// environment, else en).
     #[arg(long, value_parser = parse_lang)]
@@ -54,6 +74,22 @@ struct Args {
     /// Browse the findings in an interactive terminal interface.
     #[arg(short, long, conflicts_with_all = ["format", "output"])]
     tui: bool,
+}
+
+impl Args {
+    /// The saved years, with the ones given on the command line on top.
+    fn mosca(&self, saved: Option<Mosca>) -> Mosca {
+        let base = saved.unwrap_or_default();
+        Mosca {
+            confidentiality_years: self
+                .confidentiality_years
+                .unwrap_or(base.confidentiality_years),
+            authenticity_years: self.authenticity_years.unwrap_or(base.authenticity_years),
+            migration_years: self.migration_years.unwrap_or(base.migration_years),
+            quantum_years: self.quantum_years.unwrap_or(base.quantum_years),
+            ..base
+        }
+    }
 }
 
 fn parse_lang(tag: &str) -> Result<Lang, String> {
@@ -127,10 +163,12 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    let settings = store::config::Settings::load();
     let lang = args
         .lang
-        .or_else(|| store::config::Settings::load().lang())
+        .or_else(|| settings.lang())
         .unwrap_or_else(Lang::detect);
+    let mosca = args.mosca(settings.mosca);
 
     if args.tui {
         let from_env =
@@ -151,7 +189,7 @@ fn main() -> ExitCode {
     }
 
     let path = args.path.unwrap_or_else(|| PathBuf::from("."));
-    let analysis = analyze_directory_with(&path, lang, args.include_tests);
+    let analysis = analyze_directory_using(&path, lang, args.include_tests, &mosca);
 
     let min_confidence = Confidence::from(args.min_confidence);
     let mut assessments = analysis.assessments;

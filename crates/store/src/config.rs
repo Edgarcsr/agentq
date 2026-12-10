@@ -4,6 +4,7 @@
 //! the same as no settings at all: the program must always start.
 
 use engine::i18n::Lang;
+use engine::mosca::Mosca;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -16,6 +17,8 @@ pub struct Settings {
     pub language: Option<String>,
     /// The name of a logo, such as `lock`.
     pub logo: Option<String>,
+    /// The years of Mosca's inequality, as the `[mosca]` table.
+    pub mosca: Option<Mosca>,
 }
 
 impl Settings {
@@ -66,6 +69,10 @@ mod tests {
         let settings = Settings {
             language: Some("pt-BR".into()),
             logo: Some("key".into()),
+            mosca: Some(Mosca {
+                migration_years: 8,
+                ..Mosca::default()
+            }),
         };
         let text = toml::to_string_pretty(&settings).unwrap();
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), settings);

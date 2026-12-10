@@ -319,3 +319,32 @@ fn an_unknown_language_is_rejected() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown language"));
 }
+
+fn urgencies_of(report: &Value, purpose: &str) -> Vec<String> {
+    report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|assessment| assessment["finding"]["purpose"] == purpose)
+        .filter(|assessment| assessment["risk"] == "broken")
+        .map(|assessment| assessment["urgency"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn the_mosca_years_on_the_command_line_decide_the_urgency() {
+    let default = json_report("node_crypto", &[]);
+    let exchanges = urgencies_of(&default, "key_exchange");
+    assert!(!exchanges.is_empty());
+    assert!(exchanges.iter().all(|urgency| urgency == "high"));
+
+    // Data that only needs to last two years leaves a margin of -2: medium.
+    let short_lived = json_report("node_crypto", &["--confidentiality-years", "2"]);
+    let exchanges = urgencies_of(&short_lived, "key_exchange");
+    assert!(exchanges.iter().all(|urgency| urgency == "medium"));
+
+    // A quantum computer far enough away leaves even key exchange at low.
+    let distant = json_report("node_crypto", &["--quantum-years", "40"]);
+    let exchanges = urgencies_of(&distant, "key_exchange");
+    assert!(exchanges.iter().all(|urgency| urgency == "low"));
+}
