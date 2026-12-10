@@ -1,5 +1,5 @@
 [alias]
 # cargo tui [PATH]  -> terminal interface
-tui = "run --release -- --tui"
+tui = "run --release --bin agentq -- --tui"
 # cargo gui [PATH]  -> desktop interface (GPUI)
-gui = "run --release --features gui --bin agentq-gui --"
+gui = "run --release -p gui --"

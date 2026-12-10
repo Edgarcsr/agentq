@@ -63,7 +63,7 @@ def copy_stripped(source, pattern):
 
 
 def run_agentq(path):
-    output = subprocess.run(["cargo", "run", "-q", "--", path, "-f", "json"], cwd=ROOT,
+    output = subprocess.run(["cargo", "run", "-q", "--bin", "agentq", "--", path, "-f", "json"], cwd=ROOT,
                             check=True, capture_output=True).stdout
     hits = collections.defaultdict(list)
     for item in json.loads(output)["findings"]:

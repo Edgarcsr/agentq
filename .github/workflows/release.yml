@@ -60,7 +60,7 @@ jobs:
         run: cargo build --release --locked --target ${{ matrix.target }} --bin agentq
 
       - name: Build desktop app (GPUI)
-        run: cargo build --release --locked --target ${{ matrix.target }} --features gui --bin agentq-gui
+        run: cargo build --release --locked --target ${{ matrix.target }} -p gui
 
       - name: Package (Unix)
         if: runner.os != 'Windows'

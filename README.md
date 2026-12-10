@@ -26,9 +26,9 @@ The prototype runs the whole workflow for **JavaScript, TypeScript (Node.js), an
 
 1. **Scan.** Walks a directory, respects `.gitignore`, skips dependency and build folders (`node_modules`, `vendor`, `target`, `build`, `dist`, `.next`, `coverage`, `.git`) and tests (folders such as `test`, `tests`, `__tests__`, `spec`, `e2e`, `fixtures`, and files such as `*.test.ts`, `*.spec.js`, `test_*.py`; `--include-tests` brings them back), and lists files in the supported languages and the dependency manifests (`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`).
 2. **Detect.** Parses each JS/TS file (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`) and each Python file with [tree-sitter](https://tree-sitter.github.io) and reports cryptographic calls with their location, algorithm, purpose, and key size when it can be read from the code. It follows imports, destructuring, aliases, constants, string concatenation, and template literals, and asynchronous code too (`util.promisify`, callbacks, `await`, `.then`), so `const { createHash: h } = require('node:crypto'); h('md5')` is found, while the same words in comments, strings, or shadowing parameters are not. It also reads TLS configuration (`tls`, `https` and `http2`): the cipher suites in `ciphers` (each names a key exchange, an authentication algorithm and a cipher), the curves in `ecdhCurve` (a hybrid such as `X25519MLKEM768` counts as post-quantum), `sigalgs` and `dhparam`. The Python analyzer resolves imports and aliases and applies rules for `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT, and `hashlib`; comments and strings are not treated as calls.
-3. **Read dependencies.** Packages that bring public-key cryptography (`elliptic`, `node-rsa`, `node-forge`, `tweetnacl`, `ethers`, ...), weak hashes (`md5`, `sha1`) or post-quantum algorithms (`@noble/post-quantum`) are reported from the manifests, listed in [`src/knowledge/packages.toml`](src/knowledge/packages.toml). A declared dependency is not a call, so it has `Medium` confidence (`Low` in `devDependencies` and `peerDependencies`), and `Low` when only a lockfile lists it, as a dependency of a dependency. JWT libraries (`jsonwebtoken`, `jose`, ...) take the algorithm as configuration, so they go to the list for manual review.
+3. **Read dependencies.** Packages that bring public-key cryptography (`elliptic`, `node-rsa`, `node-forge`, `tweetnacl`, `ethers`, ...), weak hashes (`md5`, `sha1`) or post-quantum algorithms (`@noble/post-quantum`) are reported from the manifests, listed in [`crates/engine/src/knowledge/packages.toml`](crates/engine/src/knowledge/packages.toml). A declared dependency is not a call, so it has `Medium` confidence (`Low` in `devDependencies` and `peerDependencies`), and `Low` when only a lockfile lists it, as a dependency of a dependency. JWT libraries (`jsonwebtoken`, `jose`, ...) take the algorithm as configuration, so they go to the list for manual review.
 4. **Infer purpose.** An RSA or EC key pair does not say whether it signs, encrypts, or agrees on secrets. The purpose is inferred from the calls that receive the variable holding the key (`sign(null, data, privateKey)`, `publicEncrypt(publicKey, ...)`), and the confidence drops to `medium`. When no call receives it, other uses in the same file give a guess with `low` confidence. In Python it follows direct assignments, tuple unpacking and `public_key()` aliases, and a reassignment invalidates the earlier binding. Purposes are key exchange, encryption, signature, hash, message authentication (HMAC) and key derivation (PBKDF2, HKDF).
-5. **Assess.** Each finding is matched against a knowledge base ([`src/knowledge/algorithms.toml`](src/knowledge/algorithms.toml), 28 algorithms) that records what threatens it (Shor, Grover, or a classical weakness such as MD5's collisions), an urgency, and the NIST post-quantum alternatives that fit the purpose, with libraries that implement them. Calls that name an algorithm missing from the knowledge base are listed apart for manual review.
+5. **Assess.** Each finding is matched against a knowledge base ([`crates/engine/src/knowledge/algorithms.toml`](crates/engine/src/knowledge/algorithms.toml), 28 algorithms) that records what threatens it (Shor, Grover, or a classical weakness such as MD5's collisions), an urgency, and the NIST post-quantum alternatives that fit the purpose, with libraries that implement them. Calls that name an algorithm missing from the knowledge base are listed apart for manual review.
 6. **Report.** Text, JSON, or Markdown, most urgent first.
 
 ### How it works
@@ -69,15 +69,28 @@ flowchart TD
     infer -.-> metrics
 ```
 
+### Project layout
+
+The analysis is a library with no interface code; every front end is a client of it.
+
+| Crate | What it holds |
+| --- | --- |
+| [`crates/engine`](crates/engine) | Scan, parse, the per-language analyzers, purpose inference, the knowledge base, assessment and the report formats |
+| [`crates/store`](crates/store) | What the interfaces keep in `~/.agentq`: settings, recent projects, scheduled scans and saved analyses |
+| [`crates/cli`](crates/cli) | The `agentq` command |
+| [`crates/tui`](crates/tui) | The terminal interface (ratatui) |
+| [`crates/gui`](crates/gui) | The desktop interface (GPUI), left out of the default build |
+| [`crates/eval`](crates/eval) | The evaluation harness and its keyword and lexical baselines |
+
 # Usage
 ```sh
-cargo run -- <directory>                      # defaults to the current directory
-cargo run -- <directory> --format markdown    # text (default), json, markdown, sarif, or cbom
-cargo run -- <directory> -o report.json -f json
-cargo run -- <directory> --hide-safe --min-confidence medium
-cargo run -- --tui                            # pick a project, then browse the findings
-cargo run -- <directory> --tui                # browse the findings of a project
-cargo run -- samples/node-shop --tui          # try it on the bundled sample shop
+cargo run --bin agentq -- <directory>                      # defaults to the current directory
+cargo run --bin agentq -- <directory> --format markdown    # text (default), json, markdown, sarif, or cbom
+cargo run --bin agentq -- <directory> -o report.json -f json
+cargo run --bin agentq -- <directory> --hide-safe --min-confidence medium
+cargo run --bin agentq -- --tui                            # pick a project, then browse the findings
+cargo run --bin agentq -- <directory> --tui                # browse the findings of a project
+cargo run --bin agentq -- samples/node-shop --tui          # try it on the bundled sample shop
 ```
 
 The interactive interface (`--tui`, built with [ratatui](https://ratatui.rs)) has two pages, switched with `1`, `2` or `Tab`:
@@ -85,7 +98,7 @@ The interactive interface (`--tui`, built with [ratatui](https://ratatui.rs)) ha
 - **Overview**: files scanned, how many uses are quantum-vulnerable, weakened or already safe, a chart by urgency, the most used algorithms, the files to review first and the language share. Click an urgency to jump to its first finding.
 - **Findings**: the list on the left, most urgent first, and the selected one on the right: what the code does, why it is a risk, and what to replace it with.
 
-Run `cargo run -- --tui` **without a path** to pick the project in a folder browser (folders with a `package.json` or a `.git` are marked); press `b` at any time to choose another one.
+Run `cargo run --bin agentq -- --tui` **without a path** to pick the project in a folder browser (folders with a `package.json` or a `.git` are marked); press `b` at any time to choose another one.
 
 Keys: `shift+l` switch the language, `↑↓`/`jk` select, `PgUp`/`PgDn` scroll the details, `s` hide safe uses, `c` cycle the minimum confidence, `r` scan again, `b` browse for another project, `?` help, `q` quit. The mouse works too: click tabs and findings, use the wheel to scroll, and in the browser click a folder once to select it and again to open it.
 
@@ -131,7 +144,7 @@ Two more formats are meant for pipelines and audits:
 
 ```yaml
 # .github/workflows/pqc.yml (excerpt)
-- run: cargo run --release -- . --format sarif -o agentq.sarif --fail-on high
+- run: cargo run --release --bin agentq -- . --format sarif -o agentq.sarif --fail-on high
   continue-on-error: true
 - uses: github/codeql-action/upload-sarif@v3
   with: { sarif_file: agentq.sarif }
@@ -139,11 +152,11 @@ Two more formats are meant for pipelines and audits:
 
 ### Desktop interface (experimental)
 
-A desktop app built with [GPUI](https://www.gpui.rs) and [gpui-kit](https://crates.io/crates/gpui-kit) sits on top of the same analysis. It is behind a feature so the CLI and the terminal interface stay light, and it needs a recent stable Rust (1.100 or later).
+A desktop app built with [GPUI](https://www.gpui.rs) and [gpui-kit](https://crates.io/crates/gpui-kit) sits on top of the same analysis. It is a separate crate (`crates/gui`), left out of the default build so the CLI and the terminal interface stay light, and it needs a recent stable Rust (1.100 or later).
 
 ```sh
-cargo run --release --features gui --bin agentq-gui              # start screen
-cargo run --release --features gui --bin agentq-gui -- ./my-app  # open a project
+cargo run --release -p gui              # start screen
+cargo run --release -p gui -- ./my-app  # open a project
 ```
 
 - **Projects:** a table of the folders you opened, with a status (pending, running, done), colored counts by urgency and when they were last scanned. The kind of project (Node.js, TypeScript, Python, Go...) is shown with its icon, and the full path is a tooltip.
@@ -158,8 +171,8 @@ The project icons come from [React Symbols](https://react-symbols.dev) (MIT); se
 The interface and the reports are available in English and Brazilian Portuguese. The language comes from `--lang en|pt-BR`, or else from the `LC_ALL`, `LC_MESSAGES` or `LANG` environment variables (`pt_BR.UTF-8` gives Portuguese, all empty give English). In the terminal interface, `shift+l` switches it on the fly.
 
 ```sh
-cargo run -- samples/node-shop --lang pt-BR
-cargo run -- samples/node-shop --tui --lang pt-BR
+cargo run --bin agentq -- samples/node-shop --lang pt-BR
+cargo run --bin agentq -- samples/node-shop --tui --lang pt-BR
 ```
 
 JSON output keeps its field names and machine values (`urgency`, `purpose`, ...) in every language and only translates the prose, with a `language` field saying which. The descriptions of each algorithm come from the knowledge base, which has both languages.
