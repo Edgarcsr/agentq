@@ -176,8 +176,11 @@ pub(crate) fn implementations(assessment: &Assessment) -> Vec<&str> {
     seen
 }
 
-#[cfg(test)]
-pub(crate) mod fixtures {
+/// A small project to test reports and interfaces with. Other crates reach it
+/// through the `test-fixtures` feature, as a dev-dependency only.
+#[cfg(any(test, feature = "test-fixtures"))]
+#[doc(hidden)]
+pub mod fixtures {
     use super::*;
     use crate::assess::assess_all;
     use crate::finding::{Confidence, Finding, Purpose};

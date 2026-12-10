@@ -11,3 +11,6 @@ store.workspace = true
 chrono.workspace = true
 crossterm.workspace = true
 ratatui.workspace = true
+
+[dev-dependencies]
+engine = { workspace = true, features = ["test-fixtures"] }
