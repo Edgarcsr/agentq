@@ -331,6 +331,10 @@ Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chave
 
 Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal.
 
+### 5.5.1 Servidor MCP
+
+O crate [`mcp`](../crates/mcp) expõe o motor como um servidor do Model Context Protocol (JSON-RPC por stdio, binário `agentq-mcp`), para que um agente de IA consulte a ferramenta durante o trabalho. As duas ferramentas são `scan`, que devolve o relatório em JSON com os anos de Mosca opcionais, e `explain_algorithm`, que explica o risco de um algoritmo e as alternativas. O agente é cliente do motor, como a CLI e as interfaces; não há agente dentro do agentq, o que responde à dúvida sobre o nome.
+
 ### 5.6 Como usar
 
 ```sh

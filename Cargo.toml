@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # The desktop app (GPUI) is built only when asked for (`cargo gui`), so the
 # default build and test run stay light.
-default-members = ["crates/engine", "crates/eval", "crates/store", "crates/tui", "crates/cli"]
+default-members = ["crates/engine", "crates/eval", "crates/store", "crates/tui", "crates/cli", "crates/mcp"]
 
 [workspace.package]
 version = "0.1.0"
