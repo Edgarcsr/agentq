@@ -1,11 +1,12 @@
 use crate::analyzer::Analyzer;
-use crate::assess::{Assessment, assess_all};
+use crate::assess::{Assessment, assess_all_with};
 use crate::detect::{Language, scan_manifests_with, scan_source_files_with};
 use crate::finding::Finding;
 use crate::i18n::Lang;
 use crate::knowledge::KnowledgeBase;
 use crate::modules::javascript::{JavaScriptAnalyzer, manifest};
 use crate::modules::python::PythonAnalyzer;
+use crate::mosca::Mosca;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -76,6 +77,16 @@ pub fn analyze_directory(root: &Path, lang: Lang) -> Analysis {
 
 /// Like [`analyze_directory`], with the tests too when `include_tests` is set.
 pub fn analyze_directory_with(root: &Path, lang: Lang, include_tests: bool) -> Analysis {
+    analyze_directory_using(root, lang, include_tests, &Mosca::default())
+}
+
+/// Like [`analyze_directory_with`], with the urgency decided by `mosca`.
+pub fn analyze_directory_using(
+    root: &Path,
+    lang: Lang,
+    include_tests: bool,
+    mosca: &Mosca,
+) -> Analysis {
     let mut files = scan_source_files_with(root, include_tests);
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut manifests = scan_manifests_with(root, include_tests);
@@ -84,7 +95,7 @@ pub fn analyze_directory_with(root: &Path, lang: Lang, include_tests: bool) -> A
     findings.extend(analyze_manifests(&manifests));
     findings.sort_by(|a, b| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
     let knowledge = KnowledgeBase::embedded();
-    let assessments = assess_all(&findings, knowledge, lang);
+    let assessments = assess_all_with(&findings, knowledge, lang, mosca);
     let unassessed = findings
         .into_iter()
         .filter(|finding| knowledge.get(&finding.algorithm).is_none())
