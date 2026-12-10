@@ -14,3 +14,6 @@ engine.workspace = true
 store.workspace = true
 tui.workspace = true
 clap.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
