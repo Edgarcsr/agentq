@@ -19,7 +19,7 @@ Detection is done on the syntax tree (tree-sitter), following imports, aliases, 
 
 ## Operating Context
 - Input is a local directory; `.gitignore` is respected and dependency/build folders are skipped.
-- Results are findings with file, line, algorithm, purpose, key size and confidence, assessed against a knowledge base of 28 algorithms (`src/knowledge/algorithms.toml`).
+- Results are findings with file, line, algorithm, purpose, key size and confidence, assessed against a knowledge base of 28 algorithms (`crates/engine/src/knowledge/algorithms.toml`).
 - Reports are also available as text, JSON and Markdown from the CLI.
 - Settings live in `~/.agentq/config.toml`; recent projects and their last scan summary in `~/.agentq/recent.toml`.
 - A project has a status: pending (not scanned yet), running (scan in progress) or done.
@@ -27,7 +27,7 @@ Detection is done on the syntax tree (tree-sitter), following imports, aliases, 
 ## Capabilities and Constraints
 - JavaScript, TypeScript and Python are analyzed; Java and Go files are listed but not analyzed yet. The UI must not imply coverage that does not exist.
 - Risk classes: broken by quantum, weakened, safe. Urgency: high, medium, low, none. Confidence: low, medium, high.
-- The GUI is opt-in (`--features gui`) so the CLI and TUI stay light.
+- The GUI is a separate crate (`crates/gui`, built with `cargo gui`) so the CLI and TUI stay light.
 - Platform and distribution beyond macOS are undecided.
 
 ## Brand Commitments

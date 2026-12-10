@@ -50,7 +50,7 @@ def main():
     root = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix=f"qscan-{lang}-")
     labels = download(lang, root)
     report = json.loads(subprocess.run(
-        ["cargo", "run", "-q", "--", root, "-f", "json"],
+        ["cargo", "run", "-q", "--bin", "agentq", "--", root, "-f", "json"],
         check=True, capture_output=True).stdout)
 
     found = collections.defaultdict(list)

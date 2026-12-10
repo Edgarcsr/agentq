@@ -1,0 +1,16 @@
+[package]
+name = "gui"
+description = "The desktop interface (GPUI)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agentq-gui"
+path = "src/main.rs"
+
+[dependencies]
+engine.workspace = true
+store.workspace = true
+chrono.workspace = true
+gpui-kit.workspace = true

@@ -1,13 +1,24 @@
-[package]
-name = "agentq"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The desktop app (GPUI) is built only when asked for (`cargo gui`), so the
+# default build and test run stay light.
+default-members = ["crates/engine", "crates/eval", "crates/store", "crates/tui", "crates/cli"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-default-run = "agentq"
+publish = false
 
-[dependencies]
+[workspace.dependencies]
+engine = { path = "crates/engine" }
+store = { path = "crates/store" }
+tui = { path = "crates/tui" }
+
 chrono = "0.4"
 clap = { version = "4.6.7", features = ["derive"] }
 crossterm = "0.29.0"
+gpui-kit = "0.10"
 ignore = "0.4.33"
 ratatui = { version = "0.30.2", features = ["unstable-rendered-line-info"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -19,13 +30,3 @@ tree-sitter-java = "0.23.5"
 tree-sitter-javascript = "0.25.0"
 tree-sitter-python = "0.25.0"
 tree-sitter-typescript = "0.23.2"
-gpui-kit = { version = "0.10", optional = true }
-
-[features]
-# The desktop interface (GPUI). Off by default so the CLI and TUI stay light.
-gui = ["dep:gpui-kit"]
-
-[[bin]]
-name = "agentq-gui"
-path = "src/gui/main.rs"
-required-features = ["gui"]

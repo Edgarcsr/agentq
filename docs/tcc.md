@@ -293,7 +293,7 @@ Cada arquivo é analisado com [tree-sitter](https://tree-sitter.github.io). O co
 
 Bibliotecas reconhecidas: `crypto` do Node.js, Web Crypto (`crypto.subtle`), `jsonwebtoken`, `jose`, `node-forge`, `node-rsa`, `elliptic`, `tweetnacl`, `@noble/curves`, `@noble/ed25519`, `@noble/secp256k1`, `crypto-js`, `jsrsasign`, `openpgp`, `libsodium` e o plugin `jwt` do Better Auth. Usos pós-quânticos (`ml-kem`, `ml-dsa`, `slh-dsa` em `node:crypto` e `@noble/post-quantum`) são reportados como seguros.
 
-Em Python, a trilha resolve importações e apelidos antes de aplicar regras para `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT e `hashlib`. O scanner léxico da implementação anterior não participa da análise do produto; está isolado em `src/eval.rs` como baseline.
+Em Python, a trilha resolve importações e apelidos antes de aplicar regras para `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT e `hashlib`. O scanner léxico da implementação anterior não participa da análise do produto; está isolado no crate `eval` (`crates/eval`) como baseline.
 
 Quando uma API conhecida recebe um nome de algoritmo que não está na base (`createCipheriv('camellia-256-cbc', ...)`), o uso não é descartado: aparece numa lista à parte, "fora da base de conhecimento", nos relatórios em texto, Markdown e JSON. A interface de terminal ainda não mostra essa lista.
 
@@ -312,7 +312,7 @@ Nos dois níveis o propósito só é atribuído quando todas as evidências conc
 
 ### 5.4 Avaliação e urgência
 
-Cada achado é confrontado com a base em [`src/knowledge/algorithms.toml`](../src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
+Cada achado é confrontado com a base em [`crates/engine/src/knowledge/algorithms.toml`](../crates/engine/src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
 
 | Urgência | Quando | Justificativa |
 | --- | --- | --- |
@@ -330,13 +330,13 @@ Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do
 ### 5.6 Como usar
 
 ```sh
-cargo run -- <diretório>                      # o padrão é o diretório atual
-cargo run -- <diretório> --format markdown    # text (padrão), json ou markdown
-cargo run -- <diretório> -o relatorio.json -f json
-cargo run -- <diretório> --hide-safe --min-confidence medium
-cargo run -- --tui                            # escolhe um projeto e navega pelos achados
-cargo run -- samples/node-shop --tui          # experimenta no projeto de exemplo
-cargo run -- samples/node-shop --lang pt-BR   # idioma: en ou pt-BR
+cargo run --bin agentq -- <diretório>                      # o padrão é o diretório atual
+cargo run --bin agentq -- <diretório> --format markdown    # text (padrão), json ou markdown
+cargo run --bin agentq -- <diretório> -o relatorio.json -f json
+cargo run --bin agentq -- <diretório> --hide-safe --min-confidence medium
+cargo run --bin agentq -- --tui                            # escolhe um projeto e navega pelos achados
+cargo run --bin agentq -- samples/node-shop --tui          # experimenta no projeto de exemplo
+cargo run --bin agentq -- samples/node-shop --lang pt-BR   # idioma: en ou pt-BR
 cargo run --bin eval                          # mede precisão e recall no corpus
 ```
 

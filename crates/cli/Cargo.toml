@@ -1,0 +1,15 @@
+[package]
+name = "cli"
+description = "The agentq command."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agentq"
+path = "src/main.rs"
+
+[dependencies]
+engine.workspace = true
+tui.workspace = true
+clap.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "tui"
+description = "The terminal interface (ratatui)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+engine.workspace = true
+store.workspace = true
+chrono.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
