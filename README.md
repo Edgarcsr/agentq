@@ -79,8 +79,17 @@ The analysis is a library with no interface code; every front end is a client of
 | [`crates/store`](crates/store) | What the interfaces keep in `~/.agentq`: settings, recent projects, scheduled scans and saved analyses |
 | [`crates/cli`](crates/cli) | The `agentq` command |
 | [`crates/tui`](crates/tui) | The terminal interface (ratatui) |
+| [`crates/mcp`](crates/mcp) | The `agentq-mcp` server, so AI agents can scan a project and ask about an algorithm over MCP |
 | [`crates/gui`](crates/gui) | The desktop interface (GPUI), left out of the default build |
 | [`crates/eval`](crates/eval) | The evaluation harness and its keyword and lexical baselines |
+
+# MCP
+
+`agentq-mcp` speaks the Model Context Protocol on stdin and stdout. It offers two tools: `scan` (a directory in, the JSON report out, with optional Mosca years) and `explain_algorithm`. To register it with an agent such as Claude Code:
+
+```sh
+claude mcp add agentq -- cargo run -q --bin agentq-mcp
+```
 
 # Usage
 ```sh
