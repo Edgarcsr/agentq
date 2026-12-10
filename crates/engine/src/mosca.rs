@@ -129,14 +129,15 @@ mod tests {
             mosca.urgency(QuantumRisk::Broken, Purpose::Encryption),
             Urgency::High
         );
-        // Three years of slack is outside the window.
+        // Four years of slack is outside the window of three.
         mosca.quantum_years = 6;
         assert_eq!(mosca.margin(Purpose::Encryption), -4);
         assert_eq!(
             mosca.urgency(QuantumRisk::Broken, Purpose::Encryption),
             Urgency::Low
         );
-        mosca.quantum_years = 5;
+        mosca.quantum_years = 4;
+        assert_eq!(mosca.margin(Purpose::Encryption), -2);
         assert_eq!(
             mosca.urgency(QuantumRisk::Broken, Purpose::Encryption),
             Urgency::Medium
