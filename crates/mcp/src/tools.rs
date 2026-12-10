@@ -75,7 +75,11 @@ fn years(arguments: &Value, key: &str, default: u32) -> u32 {
 fn mosca(arguments: &Value) -> Mosca {
     let base = Mosca::default();
     Mosca {
-        confidentiality_years: years(arguments, "confidentiality_years", base.confidentiality_years),
+        confidentiality_years: years(
+            arguments,
+            "confidentiality_years",
+            base.confidentiality_years,
+        ),
         authenticity_years: years(arguments, "authenticity_years", base.authenticity_years),
         migration_years: years(arguments, "migration_years", base.migration_years),
         quantum_years: years(arguments, "quantum_years", base.quantum_years),
