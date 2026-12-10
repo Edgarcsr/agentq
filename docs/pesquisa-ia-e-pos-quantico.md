@@ -120,7 +120,29 @@ Feito nesta etapa: o crate único virou um workspace, e a análise passou a ser 
 
 Para o texto, isso responde à crítica do desbalanço entre interface e análise: o motor tem uma fronteira clara, e as interfaces (inclusive agentes de IA, via MCP) são clientes dele.
 
-## 6. Pendências que saem destas notas
+## 6. Visão de produto: app desktop e nuvem
+
+Ideias do grupo para depois da separação do motor, registradas aqui para não se perderem:
+
+- **App desktop GPUI para macOS e Windows.** Por enquanto, em desenvolvimento, a GUI roda com `cargo gui`; a distribuição empacotada vem depois.
+- **Nuvem.** Um painel web (Next.js) em que a pessoa conecta o repositório pelo GitHub. O serviço sobe um contêiner com o repositório e o agentq, faz a análise e devolve o resultado no painel.
+
+Como isso se encaixa na arquitetura:
+
+```text
+Painel (Next.js) -> API -> fila de jobs -> worker (contêiner efêmero: clone + engine) -> resultados (banco) -> painel
+                                                     \-> SARIF de volta ao GitHub (code scanning)
+```
+
+- O worker é só mais um cliente do `engine`, como a CLI e o MCP. A saída JSON, SARIF e CBOM já existe.
+- **A análise é estática: o código do usuário nunca é executado**, só lido. Isso reduz muito o risco de rodar repositórios de terceiros. Ainda assim, vale isolar o contêiner (sem rede depois do clone, sistema de arquivos só de leitura, sem capacidades), como já foi feito para rodar o qScan (`eval/external/qscan-docker`).
+- Acesso ao GitHub por um GitHub App com permissão só de leitura de conteúdo, e o clone apagado ao fim do job.
+- Um passo intermediário mais barato que a nuvem é uma **GitHub Action**: roda o agentq a cada push e publica o SARIF no code scanning. Entrega boa parte do valor sem infraestrutura própria.
+- Se "nosso agente" for um LLM fazendo a validação, ele entra como na seção 2.2: consome a análise pelo MCP, faz a triagem dos achados de confiança baixa e escreve o plano de migração, com o acerto medido no corpus anotado.
+
+**Escopo para o TCC.** O plano de projeto vai de fevereiro a dezembro de 2027 e já tem trilhas de linguagem, avaliação em repositórios reais e anotação independente. A nuvem é produto, não pesquisa: na monografia, cabe como trabalho futuro ou, no máximo, como demonstração (a GitHub Action, por exemplo). Ela não deve tirar tempo da avaliação, que é o que a banca vai cobrar.
+
+## 7. Pendências que saem destas notas
 
 - [ ] Ler as fontes primárias da seção 1 e substituir as citações de imprensa.
 - [ ] Decidir o plano de linguagens: o `Plano de Projeto.docx` fala em JS/TS, Java e C# (Python e Go condicionais); o `tcc.md` diz Python implementado e Java e Go em seguida.
