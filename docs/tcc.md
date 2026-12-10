@@ -314,12 +314,16 @@ Nos dois níveis o propósito só é atribuído quando todas as evidências conc
 
 Cada achado é confrontado com a base em [`crates/engine/src/knowledge/algorithms.toml`](../crates/engine/src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
 
-| Urgência | Quando | Justificativa |
+A urgência de um achado que o Shor quebra segue a desigualdade de Mosca: a migração está atrasada quando **x + y > z**, em que x é por quanto tempo o dado precisa continuar protegido, y é o tempo que a migração leva e z é o tempo até um computador quântico quebrar o algoritmo. O módulo [`mosca.rs`](../crates/engine/src/mosca.rs) calcula a margem m = x + y − z e classifica:
+
+| Urgência | Condição | Com os valores padrão |
 | --- | --- | --- |
-| Alta | Troca de chaves ou cifragem com algoritmo quebrado; propósito desconhecido | Colher agora, decifrar depois |
-| Média | Assinatura com algoritmo quebrado | Só pode ser forjada quando o ataque existir |
-| Baixa | Margem reduzida pelo Grover (AES-128, AES-192) ou fraqueza clássica | Não há ganho quântico decisivo |
+| Alta | m > 0 (já atrasada) | Troca de chaves, cifragem e propósito desconhecido: x = 10, y = 5, z = 9, m = 6 |
+| Média | −janela < m ≤ 0 (sem folga) | Assinatura, hash, MAC e derivação com algoritmo quebrado: x = 3, m = −1 |
+| Baixa | m ≤ −janela, ou margem reduzida pelo Grover, ou fraqueza clássica | AES-128, AES-192; MD5, SHA-1 |
 | Nenhuma | Algoritmo já seguro ou pós-quântico | |
+
+Os cinco parâmetros (x para confidencialidade, x para autenticidade, y, z e a janela, de 3 anos) são configuráveis por `--confidentiality-years`, `--authenticity-years`, `--migration-years` e `--quantum-years`, ou na tabela `[mosca]` de `~/.agentq/config.toml`. Os padrões tomam z = 9 pelo prazo de 2035 do NIST IR 8547 e são hipóteses de trabalho, não medidas. Cada achado carrega a margem calculada, para que a classificação possa ser auditada. O Grover só reduz pela metade o nível de segurança, por isso não passa de baixa.
 
 Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chaves recebe uma nota dizendo que o caso é menos grave que o mesmo hash usado em resumos; e chaves RSA, DSA ou DH abaixo de 2048 bits recebem um aviso de que já são fracas hoje.
 
