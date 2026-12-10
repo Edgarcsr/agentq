@@ -10,6 +10,7 @@ pub mod finding;
 pub mod i18n;
 pub mod knowledge;
 pub mod modules;
+pub mod mosca;
 pub mod parse;
 pub mod purpose;
 pub mod report;
