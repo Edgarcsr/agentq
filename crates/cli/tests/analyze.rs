@@ -334,20 +334,17 @@ fn urgencies_of(report: &Value, purpose: &str) -> Vec<String> {
 #[test]
 fn the_mosca_years_on_the_command_line_decide_the_urgency() {
     let default = json_report("node_crypto", &[]);
-    let signatures = urgencies_of(&default, "signature");
-    assert!(!signatures.is_empty());
-    assert!(signatures.iter().all(|urgency| urgency == "medium"));
+    let exchanges = urgencies_of(&default, "key_exchange");
+    assert!(!exchanges.is_empty());
+    assert!(exchanges.iter().all(|urgency| urgency == "high"));
 
-    let long_lived = json_report("node_crypto", &["--authenticity-years", "20"]);
-    assert!(
-        urgencies_of(&long_lived, "signature")
-            .iter()
-            .all(|urgency| urgency == "high")
-    );
+    // Data that only needs to last two years leaves a margin of -2: medium.
+    let short_lived = json_report("node_crypto", &["--confidentiality-years", "2"]);
+    let exchanges = urgencies_of(&short_lived, "key_exchange");
+    assert!(exchanges.iter().all(|urgency| urgency == "medium"));
 
     // A quantum computer far enough away leaves even key exchange at low.
     let distant = json_report("node_crypto", &["--quantum-years", "40"]);
     let exchanges = urgencies_of(&distant, "key_exchange");
-    assert!(!exchanges.is_empty());
     assert!(exchanges.iter().all(|urgency| urgency == "low"));
 }

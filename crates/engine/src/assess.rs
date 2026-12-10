@@ -365,8 +365,10 @@ mod tests {
         assert_eq!(late.margin_years, Some(16));
 
         // Only what Shor breaks has a margin.
-        assert_eq!(assess_one("aes-128", Purpose::Encryption).margin_years, None);
-        assert_eq!(assess_one("ml-kem", Purpose::KeyExchange).margin_years, None);
+        let grover = assess_one("aes-128", Purpose::Encryption);
+        let safe = assess_one("ml-kem", Purpose::KeyExchange);
+        assert_eq!(grover.margin_years, None);
+        assert_eq!(safe.margin_years, None);
     }
 
     #[test]
