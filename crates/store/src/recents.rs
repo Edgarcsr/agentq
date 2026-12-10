@@ -4,9 +4,9 @@
 //! show a coloured dot next to a project before it is scanned again. A missing
 //! or broken file is the same as no history.
 
+use crate::config::Settings;
 use engine::analysis::Analysis;
 use engine::assess::Urgency;
-use crate::config::Settings;
 use engine::finding::QuantumRisk;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

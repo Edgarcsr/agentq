@@ -7,12 +7,12 @@
 //! can list the dates of a project and open any of them. A missing or broken
 //! file is the same as no snapshot.
 
+use crate::config::Settings;
+use crate::recents::Summary;
 use engine::analysis::Analysis;
 use engine::assess::Assessment;
-use crate::config::Settings;
 use engine::detect::Language;
 use engine::i18n::Lang;
-use crate::recents::Summary;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 

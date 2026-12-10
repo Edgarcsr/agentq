@@ -3,10 +3,8 @@
 //! time of day the scan should run instead of picking a delay.
 
 use super::ui::{ACCENT, DIM, FG, MUTED, focused_panel, key_hints, row_bar};
-use engine::i18n::Lang;
-use store::recents::project_name;
-use store::schedule::{Repeat, Schedules, next_at, parse_time, until};
 use chrono::{Duration, Local, TimeZone, Timelike};
+use engine::i18n::Lang;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Flex, Layout};
@@ -15,6 +13,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+use store::recents::project_name;
+use store::schedule::{Repeat, Schedules, next_at, parse_time, until};
 
 /// What the screen asks the application to do.
 #[derive(Debug, Clone, PartialEq, Eq)]

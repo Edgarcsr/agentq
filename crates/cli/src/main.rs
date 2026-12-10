@@ -1,10 +1,10 @@
+use clap::{Parser, ValueEnum};
 use engine::analysis::analyze_directory_with;
 use engine::assess::Urgency;
 use engine::finding::{Confidence, QuantumRisk};
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
 use engine::report::{Format, Report, render};
-use clap::{Parser, ValueEnum};
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;

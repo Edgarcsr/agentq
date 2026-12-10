@@ -3,17 +3,13 @@
 //! dashboard and its findings by tabs. Layout follows the window width.
 
 use crate::ui_text::Ui;
+use chrono::Timelike;
 use engine::analysis::{Analysis, analyze_directory, is_analyzed};
 use engine::assess::{Assessment, Urgency, relocalize};
-use store::config::Settings;
 use engine::detect::Language;
 use engine::finding::QuantumRisk;
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
-use store::recents::{Kind, Recent, Recents, Summary, project_name};
-use store::schedule::{Repeat, Schedules, next_at};
-use store::snapshot::Snapshot;
-use chrono::Timelike;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::chart::PieChart;
@@ -34,6 +30,10 @@ use gpui_kit::{
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use store::config::Settings;
+use store::recents::{Kind, Recent, Recents, Summary, project_name};
+use store::schedule::{Repeat, Schedules, next_at};
+use store::snapshot::Snapshot;
 
 const SIDEBAR_W: f32 = 212.;
 

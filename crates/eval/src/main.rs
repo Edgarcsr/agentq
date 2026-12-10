@@ -1,7 +1,7 @@
 //! Scores agentq on an annotated corpus: `cargo run --bin eval -- eval/corpus/node`.
 
-use eval::{evaluate, render_markdown};
 use clap::Parser;
+use eval::{evaluate, render_markdown};
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;

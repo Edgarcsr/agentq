@@ -27,15 +27,11 @@ pub use app::{App, Command, Counts, Tab};
 pub use browser::Browser;
 pub use ui::set_nerd_font;
 
+use browser::Action;
 use engine::analysis::{Analysis, analyze_directory};
-use store::config::Settings;
 use engine::finding::Confidence;
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
-use store::recents::Recents;
-use store::schedule::Schedules;
-use store::snapshot::Snapshot;
-use browser::Action;
 use logo::Logo;
 use menu::{Action as MenuAction, Menu};
 use planner::{Action as PlannerAction, Planner};
@@ -52,6 +48,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
+use store::config::Settings;
+use store::recents::Recents;
+use store::schedule::Schedules;
+use store::snapshot::Snapshot;
 
 /// Something that happened.
 pub enum Msg {

@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 engine.workspace = true
+store.workspace = true
 tui.workspace = true
 clap.workspace = true

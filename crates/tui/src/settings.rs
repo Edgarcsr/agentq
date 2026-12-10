@@ -3,7 +3,6 @@
 
 use super::logo::{ART_ROWS, Logo, Spin};
 use super::ui::{ACCENT, DIM, FG, MUTED, focused_panel, key_hints, row_bar};
-use store::config::Settings;
 use engine::i18n::Lang;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
@@ -11,6 +10,7 @@ use ratatui::layout::{Constraint, Flex, Layout, Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use store::config::Settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
