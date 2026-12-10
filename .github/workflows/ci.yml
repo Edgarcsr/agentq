@@ -1,7 +1,9 @@
 name: CI
 
 # Formatting and the test suite of the default workspace members (everything
-# but the GPUI app, which the release workflow builds).
+# but the GPUI app, which the release workflow builds). Compiler errors and
+# unformatted files are also reported as annotations, so they show up inline
+# on pull requests.
 on:
   push:
     branches: ["**"]
@@ -9,7 +11,7 @@ on:
   pull_request:
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
 
 jobs:
   fmt:
@@ -20,7 +22,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - run: cargo fmt --all --check
+      - name: cargo fmt --check
+        run: |
+          if ! cargo fmt --all --check > fmt.diff; then
+            grep -E '^Diff in ' fmt.diff | sed -E 's#^Diff in ([^:]+):([0-9]+):?#::error file=\1,line=\2::Not formatted; run cargo fmt --all#' | sed "s#file=$PWD/#file=#"
+            exit 1
+          fi
 
   test:
     name: Test
@@ -29,5 +36,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --workspace --exclude gui
-      - run: cargo test
+      - name: cargo build
+        run: |
+          set -o pipefail
+          if ! cargo build --workspace --exclude gui --message-format=short 2>&1 | tee build.log; then
+            grep -E '^[^ ]+:[0-9]+:[0-9]+: error' build.log | head -40 | sed -E 's#^([^:]+):([0-9]+):([0-9]+): error(\[[A-Z0-9]+\])?: (.*)#::error file=\1,line=\2,col=\3::\5#'
+            exit 1
+          fi
+      - name: cargo test
+        run: |
+          set -o pipefail
+          if ! cargo test 2>&1 | tee test.log; then
+            grep -E '^(error|test .* FAILED|---- .* stdout ----|thread .* panicked)' test.log | head -40 | sed 's#^#::error::#'
+            exit 1
+          fi
