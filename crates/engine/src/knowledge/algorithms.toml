@@ -1,15 +1,48 @@
 # Knowledge base mapping cryptographic algorithms to their exposure to quantum
 # attacks and to the post-quantum algorithms that can replace them.
 #
-# Sources: NIST FIPS 203/204/205, NIST IR 8547 (ipd), NIST SP 800-131A,
-# NSA CNSA 2.0. Review whenever those documents change.
+# Sources: NIST FIPS 203/204/205, NIST IR 8547 (final, October 2026),
+# NIST SP 800-131A (Rev. 2 in force; Rev. 3 is still a draft), NIST SP 800-208,
+# NSA CNSA 2.0. Other documents are cited per entry in `references` (FIPS 180-4,
+# 186-5 and 202, RFCs, academic papers). Review whenever those documents change.
 #
-# `attack` says what threatens the algorithm: `shor` and `grover` are quantum
-# attacks; `classical` marks algorithms that are weak without any quantum
-# computer (practical attacks, or keys and outputs that are too short). Those
-# are reported so the inventory is complete, but they are not quantum findings.
+# Fields of each [[algorithm]] entry:
+#   id, name           Unique identifier and display name.
+#   family             public_key | symmetric | hash | pqc
+#   attack             What threatens the algorithm:
+#                        shor       quantum attack on factoring or discrete logarithms
+#                        grover     quantum search, which halves the effective key or
+#                                   output length
+#                        classical  weak without any quantum computer (practical
+#                                   attacks, or keys and outputs that are too short).
+#                                   Reported so the inventory is complete, but these
+#                                   are not quantum findings.
+#                        none       post-quantum algorithm with no known efficient
+#                                   quantum attack
+#   risk               How this knowledge base rates the margin left against the best
+#                      known attack. It is NOT an approval status: NIST still accepts
+#                      AES-128 and SHA-256, for example.
+#                        broken     falls to Shor's algorithm
+#                        weakened   the best known attack leaves a work factor below
+#                                   2^128 (Grover against a key or hash shorter than
+#                                   256 bits), or the algorithm is weak classically
+#                        safe       the best known attack, quantum or classical, still
+#                                   costs at least 2^128, or the algorithm is
+#                                   post-quantum by design
+#   purposes           key_exchange (also covers KEMs and key transport) | signature |
+#                      encryption | hash
+#   pqc_alternatives   Ids of the recommended replacements: post-quantum algorithms
+#                      for public-key entries, stronger classical algorithms for weak
+#                      symmetric ciphers and hashes.
+#   rationale, notes   Explanation in English; rationale_pt and notes_pt in Portuguese.
+#   transition         (optional) Schedule from NIST IR 8547 for quantum-vulnerable
+#                      public-key algorithms; transition_pt is the Portuguese text.
+#   status             (pqc family only) final | in_development
+#   references         Standards and papers backing the entry.
+#   implementations    (optional) Libraries that support the algorithm.
+#
 
-version = "2026-11"
+version = "2026-12"
 
 # ---------------------------------------------------------------------------
 # Public-key algorithms broken by Shor's algorithm
@@ -24,10 +57,12 @@ attack = "shor"
 purposes = ["key_exchange", "signature", "encryption"]
 pqc_alternatives = ["ml-kem", "ml-dsa", "slh-dsa"]
 rationale = "Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help."
-notes = "RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. For encryption or key transport use ML-KEM, for signatures ML-DSA or SLH-DSA."
+notes = "RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. Key transport and RSA encryption are replaced by ML-KEM (a KEM, used together with a symmetric cipher for the data); signatures by ML-DSA or SLH-DSA. For firmware and software signing, the stateful LMS and XMSS schemes (SP 800-208) are also approved, but need strict state management."
+transition = "NIST IR 8547: deprecated after 2030 and disallowed after 2035, for signatures and for key establishment. Federal high value assets and high impact systems must adopt PQC key establishment by 2030-12-31 and PQC signatures by 2031-12-31 (EO 14412, OMB M-26-15)."
 rationale_pt = "A segurança depende da fatoração de inteiros, que o algoritmo de Shor resolve em tempo polinomial num computador quântico grande o bastante. Chaves maiores não ajudam."
-notes_pt = "Assinaturas RSA-2048 têm 256 bytes; as do ML-DSA-65 têm 3309 bytes e as chaves públicas 1952 bytes. Para cifragem ou transporte de chaves use ML-KEM; para assinaturas, ML-DSA ou SLH-DSA."
-references = ["NIST IR 8547", "NIST FIPS 203", "NIST FIPS 204", "Gidney and Ekera 2021"]
+notes_pt = "Assinaturas RSA-2048 têm 256 bytes; as do ML-DSA-65 têm 3309 bytes e as chaves públicas 1952 bytes. O transporte de chaves e a cifragem RSA são substituídos pelo ML-KEM (um KEM, usado junto com uma cifra simétrica para os dados); as assinaturas, por ML-DSA ou SLH-DSA. Para assinatura de firmware e software, os esquemas com estado LMS e XMSS (SP 800-208) também são aprovados, mas exigem controle rigoroso do estado."
+transition_pt = "NIST IR 8547: depreciado após 2030 e proibido após 2035, tanto para assinaturas quanto para estabelecimento de chaves. Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC no estabelecimento de chaves até 2030-12-31 e em assinaturas até 2031-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST SP 800-56B", "NIST SP 800-208", "NIST FIPS 203", "NIST FIPS 204", "Gidney and Ekera 2021"]
 
 [[algorithm]]
 id = "dh"
@@ -39,9 +74,11 @@ purposes = ["key_exchange"]
 pqc_alternatives = ["ml-kem"]
 rationale = "Security rests on the discrete logarithm problem in a finite field, which Shor's algorithm solves in polynomial time."
 notes = "Recorded traffic can be decrypted later (harvest now, decrypt later), so key exchange is the most urgent use to migrate. Prefer a hybrid with ML-KEM during the transition."
+transition = "NIST IR 8547: deprecated after 2030 and disallowed after 2035 (SP 800-56A). Federal high value assets and high impact systems must adopt PQC key establishment by 2030-12-31 (EO 14412, OMB M-26-15)."
 rationale_pt = "A segurança depende do problema do logaritmo discreto em corpo finito, que o algoritmo de Shor resolve em tempo polinomial."
 notes_pt = "O tráfego gravado pode ser decifrado depois (colher agora, decifrar depois), então a troca de chaves é o uso mais urgente de migrar. Prefira um esquema híbrido com ML-KEM durante a transição."
-references = ["NIST IR 8547", "NIST FIPS 203"]
+transition_pt = "NIST IR 8547: depreciado após 2030 e proibido após 2035 (SP 800-56A). Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC no estabelecimento de chaves até 2030-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 203"]
 
 [[algorithm]]
 id = "ecdh"
@@ -52,10 +89,12 @@ attack = "shor"
 purposes = ["key_exchange"]
 pqc_alternatives = ["ml-kem"]
 rationale = "Security rests on the elliptic curve discrete logarithm problem, which Shor's algorithm solves in polynomial time."
-notes = "Harvest-now-decrypt-later applies. A P-256 public key is 65 bytes; an ML-KEM-768 public key is 1184 bytes and its ciphertext 1088 bytes."
+notes = "Harvest-now-decrypt-later applies. A P-256 public key is 65 bytes (uncompressed); an ML-KEM-768 public key is 1184 bytes and its ciphertext 1088 bytes."
+transition = "NIST IR 8547: deprecated after 2030 and disallowed after 2035 (SP 800-56A). Federal high value assets and high impact systems must adopt PQC key establishment by 2030-12-31 (EO 14412, OMB M-26-15)."
 rationale_pt = "A segurança depende do problema do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve em tempo polinomial."
-notes_pt = "Vale o risco de colher agora, decifrar depois. Uma chave pública P-256 tem 65 bytes; uma chave pública ML-KEM-768 tem 1184 bytes e o texto cifrado 1088 bytes."
-references = ["NIST IR 8547", "NIST FIPS 203"]
+notes_pt = "Vale o risco de colher agora, decifrar depois. Uma chave pública P-256 tem 65 bytes (não comprimida); uma chave pública ML-KEM-768 tem 1184 bytes e o texto cifrado 1088 bytes."
+transition_pt = "NIST IR 8547: depreciado após 2030 e proibido após 2035 (SP 800-56A). Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC no estabelecimento de chaves até 2030-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 203"]
 
 [[algorithm]]
 id = "x25519"
@@ -69,63 +108,7 @@ rationale = "Curve25519 is an elliptic curve, so its discrete logarithm problem 
 notes = "Hybrid X25519 plus ML-KEM-768 is already deployed in TLS and is the recommended transition path. X25519 public keys are 32 bytes."
 rationale_pt = "A Curve25519 é uma curva elíptica, então o logaritmo discreto dela cai diante do algoritmo de Shor."
 notes_pt = "O híbrido X25519 com ML-KEM-768 já é usado em TLS e é o caminho de transição recomendado. Chaves públicas X25519 têm 32 bytes."
-references = ["NIST IR 8547", "NIST FIPS 203"]
-
-[[algorithm]]
-id = "dsa"
-name = "DSA"
-family = "public_key"
-risk = "broken"
-attack = "shor"
-purposes = ["signature"]
-pqc_alternatives = ["ml-dsa", "slh-dsa"]
-rationale = "Security rests on the discrete logarithm problem, which Shor's algorithm solves in polynomial time."
-notes = "DSA is also no longer approved for generating new signatures (FIPS 186-5), so migrate regardless of the quantum timeline."
-rationale_pt = "A segurança depende do problema do logaritmo discreto, que o algoritmo de Shor resolve em tempo polinomial."
-notes_pt = "O DSA também não é mais aprovado para gerar novas assinaturas (FIPS 186-5); migre independentemente do cronograma quântico."
-references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204"]
-
-[[algorithm]]
-id = "ecdsa"
-name = "ECDSA"
-family = "public_key"
-risk = "broken"
-attack = "shor"
-purposes = ["signature"]
-pqc_alternatives = ["ml-dsa", "slh-dsa"]
-rationale = "Security rests on the elliptic curve discrete logarithm problem. A quantum attacker can forge signatures once able to recover private keys."
-notes = "Signatures are about 64 bytes for P-256 versus 2420 to 4627 bytes for ML-DSA. Long-lived signatures (firmware, certificates) should migrate first."
-rationale_pt = "A segurança depende do problema do logaritmo discreto em curvas elípticas. Um atacante quântico pode forjar assinaturas assim que conseguir recuperar chaves privadas."
-notes_pt = "As assinaturas têm cerca de 64 bytes no P-256, contra 2420 a 4627 bytes no ML-DSA. Assinaturas de longa duração (firmware, certificados) devem migrar primeiro."
-references = ["NIST IR 8547", "NIST FIPS 204", "NIST FIPS 205"]
-
-[[algorithm]]
-id = "ed25519"
-name = "Ed25519"
-family = "public_key"
-risk = "broken"
-attack = "shor"
-purposes = ["signature"]
-pqc_alternatives = ["ml-dsa", "slh-dsa"]
-rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves."
-notes = "Ed25519 signatures are 64 bytes and public keys 32 bytes; ML-DSA-44 uses 2420-byte signatures and 1312-byte public keys."
-rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve."
-notes_pt = "Assinaturas Ed25519 têm 64 bytes e chaves públicas 32 bytes; o ML-DSA-44 usa assinaturas de 2420 bytes e chaves públicas de 1312 bytes."
-references = ["NIST IR 8547", "NIST FIPS 204"]
-
-[[algorithm]]
-id = "ed448"
-name = "Ed448"
-family = "public_key"
-risk = "broken"
-attack = "shor"
-purposes = ["signature"]
-pqc_alternatives = ["ml-dsa", "slh-dsa"]
-rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves. A larger curve does not help."
-notes = "Ed448 signatures are 114 bytes and public keys 57 bytes; ML-DSA-65 uses 3309-byte signatures and 1952-byte public keys."
-rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve. Uma curva maior não ajuda."
-notes_pt = "Assinaturas Ed448 têm 114 bytes e chaves públicas 57 bytes; o ML-DSA-65 usa assinaturas de 3309 bytes e chaves públicas de 1952 bytes."
-references = ["NIST IR 8547", "NIST FIPS 204", "RFC 8032"]
+references = ["NIST IR 8547", "NIST FIPS 203", "RFC 7748"]
 
 [[algorithm]]
 id = "x448"
@@ -141,6 +124,68 @@ rationale_pt = "A Curve448 é uma curva elíptica, então o logaritmo discreto d
 notes_pt = "Vale o risco de colher agora, decifrar depois. Prefira um esquema híbrido com ML-KEM durante a transição."
 references = ["NIST IR 8547", "NIST FIPS 203", "RFC 7748"]
 
+[[algorithm]]
+id = "dsa"
+name = "DSA"
+family = "public_key"
+risk = "broken"
+attack = "shor"
+purposes = ["signature"]
+pqc_alternatives = ["ml-dsa", "slh-dsa"]
+rationale = "Security rests on the discrete logarithm problem, which Shor's algorithm solves in polynomial time."
+notes = "DSA is also no longer approved for generating new signatures (FIPS 186-5), so migrate regardless of the quantum timeline. For that reason it does not appear among the currently approved algorithms in NIST IR 8547 Table 2."
+rationale_pt = "A segurança depende do problema do logaritmo discreto, que o algoritmo de Shor resolve em tempo polinomial."
+notes_pt = "O DSA também não é mais aprovado para gerar novas assinaturas (FIPS 186-5); migre independentemente do cronograma quântico. Por isso ele não aparece entre os algoritmos atualmente aprovados na Tabela 2 do NIST IR 8547."
+references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204"]
+
+[[algorithm]]
+id = "ecdsa"
+name = "ECDSA"
+family = "public_key"
+risk = "broken"
+attack = "shor"
+purposes = ["signature"]
+pqc_alternatives = ["ml-dsa", "slh-dsa"]
+rationale = "Security rests on the elliptic curve discrete logarithm problem. A quantum attacker can forge signatures once able to recover private keys."
+notes = "Signatures are about 64 bytes for P-256 versus 2420 to 4627 bytes for ML-DSA. Long-lived signatures (firmware, certificates) should migrate first. NIST notes that signatures are not exposed to harvest-now-decrypt-later, but the signature migration is still urgent because it is long and needs many parties to coordinate; devices whose verification code cannot be updated should require quantum-resistant signatures from the start. For firmware and software signing, LMS and XMSS (SP 800-208) are also approved."
+transition = "NIST IR 8547: deprecated after 2030 and disallowed after 2035 (FIPS 186-5). Federal high value assets and high impact systems must adopt PQC signatures by 2031-12-31 (EO 14412, OMB M-26-15)."
+rationale_pt = "A segurança depende do problema do logaritmo discreto em curvas elípticas. Um atacante quântico pode forjar assinaturas assim que conseguir recuperar chaves privadas."
+notes_pt = "As assinaturas têm cerca de 64 bytes no P-256, contra 2420 a 4627 bytes no ML-DSA. Assinaturas de longa duração (firmware, certificados) devem migrar primeiro. O NIST observa que assinaturas não sofrem com colher agora, decifrar depois, mas a migração delas continua urgente porque é longa e exige coordenação entre muitas partes; dispositivos cujo código de verificação não pode ser atualizado devem exigir assinaturas resistentes a ataques quânticos desde o início. Para assinatura de firmware e software, LMS e XMSS (SP 800-208) também são aprovados."
+transition_pt = "NIST IR 8547: depreciado após 2030 e proibido após 2035 (FIPS 186-5). Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC em assinaturas até 2031-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "NIST FIPS 205", "NIST SP 800-208"]
+
+[[algorithm]]
+id = "ed25519"
+name = "Ed25519"
+family = "public_key"
+risk = "broken"
+attack = "shor"
+purposes = ["signature"]
+pqc_alternatives = ["ml-dsa", "slh-dsa"]
+rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves."
+notes = "Ed25519 signatures are 64 bytes and public keys 32 bytes; ML-DSA-44 uses 2420-byte signatures and 1312-byte public keys."
+transition = "NIST IR 8547: EdDSA is deprecated after 2030 and disallowed after 2035 (FIPS 186-5). Federal high value assets and high impact systems must adopt PQC signatures by 2031-12-31 (EO 14412, OMB M-26-15)."
+rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve."
+notes_pt = "Assinaturas Ed25519 têm 64 bytes e chaves públicas 32 bytes; o ML-DSA-44 usa assinaturas de 2420 bytes e chaves públicas de 1312 bytes."
+transition_pt = "NIST IR 8547: o EdDSA é depreciado após 2030 e proibido após 2035 (FIPS 186-5). Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC em assinaturas até 2031-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "RFC 8032"]
+
+[[algorithm]]
+id = "ed448"
+name = "Ed448"
+family = "public_key"
+risk = "broken"
+attack = "shor"
+purposes = ["signature"]
+pqc_alternatives = ["ml-dsa", "slh-dsa"]
+rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves. A larger curve does not help."
+notes = "Ed448 signatures are 114 bytes and public keys 57 bytes; ML-DSA-65 uses 3309-byte signatures and 1952-byte public keys."
+transition = "NIST IR 8547: EdDSA is deprecated after 2030 and disallowed after 2035 (FIPS 186-5). Federal high value assets and high impact systems must adopt PQC signatures by 2031-12-31 (EO 14412, OMB M-26-15)."
+rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve. Uma curva maior não ajuda."
+notes_pt = "Assinaturas Ed448 têm 114 bytes e chaves públicas 57 bytes; o ML-DSA-65 usa assinaturas de 3309 bytes e chaves públicas de 1952 bytes."
+transition_pt = "NIST IR 8547: o EdDSA é depreciado após 2030 e proibido após 2035 (FIPS 186-5). Ativos federais de alto valor e sistemas de alto impacto devem adotar PQC em assinaturas até 2031-12-31 (EO 14412, OMB M-26-15)."
+references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "RFC 8032"]
+
 # ---------------------------------------------------------------------------
 # Symmetric ciphers (Grover's algorithm halves the effective key length;
 # 3DES, DES, RC4 and Blowfish are weak classically)
@@ -154,11 +199,11 @@ risk = "weakened"
 attack = "grover"
 purposes = ["encryption"]
 pqc_alternatives = ["aes-256"]
-rationale = "Grover's algorithm reduces the work to recover a 128-bit key to about 2^64 quantum operations."
-notes = "NIST still treats AES-128 as acceptable (security category 1) because Grover parallelizes poorly, but CNSA 2.0 requires AES-256. Moving to AES-256 costs little."
-rationale_pt = "O algoritmo de Grover reduz o esforço para recuperar uma chave de 128 bits a cerca de 2^64 operações quânticas."
-notes_pt = "O NIST ainda considera o AES-128 aceitável (categoria de segurança 1), porque o Grover paraleliza mal, mas o CNSA 2.0 exige AES-256. Migrar para AES-256 custa pouco."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
+rationale = "Grover's algorithm reduces the work to recover a 128-bit key to about 2^64 sequential Grover iterations, each a full AES evaluation. The real cost is far higher, because Grover parallelizes poorly."
+notes = "Rated weakened only because the Grover margin is below 2^128 (see the risk criterion in the header). NIST IR 8547 places AES-128 in security category 1 and does not expect to move away from AES, so it remains acceptable for NIST; CNSA 2.0, however, requires AES-256. Moving to AES-256 costs little."
+rationale_pt = "O algoritmo de Grover reduz o esforço para recuperar uma chave de 128 bits a cerca de 2^64 iterações de Grover em sequência, cada uma uma avaliação completa do AES. O custo real é bem maior, porque o Grover paraleliza mal."
+notes_pt = "Classificado como weakened apenas porque a margem diante do Grover fica abaixo de 2^128 (veja o critério de risk no cabeçalho). O NIST IR 8547 coloca o AES-128 na categoria de segurança 1 e não espera abandonar o AES, então ele continua aceitável para o NIST; o CNSA 2.0, porém, exige AES-256. Migrar para AES-256 custa pouco."
+references = ["NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "aes-192"
@@ -168,11 +213,11 @@ risk = "weakened"
 attack = "grover"
 purposes = ["encryption"]
 pqc_alternatives = ["aes-256"]
-rationale = "Grover's algorithm reduces the work to recover a 192-bit key to about 2^96 quantum operations."
-notes = "Meets NIST security category 3, but CNSA 2.0 requires AES-256."
-rationale_pt = "O algoritmo de Grover reduz o esforço para recuperar uma chave de 192 bits a cerca de 2^96 operações quânticas."
-notes_pt = "Atende à categoria de segurança 3 do NIST, mas o CNSA 2.0 exige AES-256."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
+rationale = "Grover's algorithm reduces the work to recover a 192-bit key to about 2^96 sequential Grover iterations, each a full AES evaluation."
+notes = "Meets NIST security category 3 (NIST IR 8547), but CNSA 2.0 requires AES-256."
+rationale_pt = "O algoritmo de Grover reduz o esforço para recuperar uma chave de 192 bits a cerca de 2^96 iterações de Grover em sequência, cada uma uma avaliação completa do AES."
+notes_pt = "Atende à categoria de segurança 3 do NIST (NIST IR 8547), mas o CNSA 2.0 exige AES-256."
+references = ["NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "aes-256"
@@ -182,11 +227,11 @@ risk = "safe"
 attack = "grover"
 purposes = ["encryption"]
 pqc_alternatives = []
-rationale = "Even with Grover's algorithm, recovering a 256-bit key needs about 2^128 quantum operations."
-notes = "Considered quantum-resistant and required by CNSA 2.0."
-rationale_pt = "Mesmo com o algoritmo de Grover, recuperar uma chave de 256 bits exige cerca de 2^128 operações quânticas."
-notes_pt = "Considerado resistente a ataques quânticos e exigido pelo CNSA 2.0."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
+rationale = "Even with Grover's algorithm, recovering a 256-bit key needs about 2^128 sequential Grover iterations."
+notes = "Meets NIST security category 5 (NIST IR 8547). Considered quantum-resistant and required by CNSA 2.0."
+rationale_pt = "Mesmo com o algoritmo de Grover, recuperar uma chave de 256 bits exige cerca de 2^128 iterações de Grover em sequência."
+notes_pt = "Atende à categoria de segurança 5 do NIST (NIST IR 8547). Considerado resistente a ataques quânticos e exigido pelo CNSA 2.0."
+references = ["NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "chacha20"
@@ -197,9 +242,9 @@ attack = "grover"
 purposes = ["encryption"]
 pqc_alternatives = []
 rationale = "ChaCha20 uses a 256-bit key, which keeps about 128 bits of security against Grover's algorithm."
-notes = "No migration needed for quantum reasons."
+notes = "No migration needed for quantum reasons. It is not part of CNSA 2.0, which requires AES-256."
 rationale_pt = "O ChaCha20 usa chave de 256 bits, que mantém cerca de 128 bits de segurança contra o algoritmo de Grover."
-notes_pt = "Não precisa migrar por motivos quânticos."
+notes_pt = "Não precisa migrar por motivos quânticos. Não faz parte do CNSA 2.0, que exige AES-256."
 references = ["RFC 8439"]
 
 [[algorithm]]
@@ -214,7 +259,7 @@ rationale = "The effective key length is at most 112 bits, and the 64-bit block 
 notes = "Disallowed by NIST for encryption after 2023. Replace with AES-256 regardless of quantum risk."
 rationale_pt = "O tamanho efetivo da chave é de no máximo 112 bits, e o bloco de 64 bits já é explorável de forma clássica (Sweet32)."
 notes_pt = "Proibido pelo NIST para cifragem após 2023. Troque por AES-256 independentemente do risco quântico."
-references = ["NIST SP 800-131A"]
+references = ["NIST SP 800-131A", "Bhargavan and Leurent 2016 (Sweet32)"]
 
 [[algorithm]]
 id = "des"
@@ -228,7 +273,7 @@ rationale = "The 56-bit key has been within reach of brute force since 1998, wit
 notes = "Withdrawn as a standard (FIPS 46-3) in 2005. Replace with AES-256."
 rationale_pt = "A chave de 56 bits está ao alcance da força bruta desde 1998, sem nenhum computador quântico."
 notes_pt = "Retirado como padrão (FIPS 46-3) em 2005. Troque por AES-256."
-references = ["NIST SP 800-131A"]
+references = ["NIST FIPS 46-3 (withdrawn 2005)", "EFF 1998 (DES Cracker)"]
 
 [[algorithm]]
 id = "rc4"
@@ -275,7 +320,7 @@ rationale = "MD5 is broken classically: collisions are practical. That, not a qu
 notes = "Replace with SHA-256 or SHA-3 irrespective of quantum computing."
 rationale_pt = "O MD5 está quebrado de forma clássica: colisões são práticas. Esse é o motivo para trocá-lo, e não o computador quântico."
 notes_pt = "Troque por SHA-256 ou SHA-3 independentemente da computação quântica."
-references = ["NIST SP 800-131A"]
+references = ["RFC 6151", "Wang and Yu 2005"]
 
 [[algorithm]]
 id = "sha1"
@@ -286,10 +331,10 @@ attack = "classical"
 purposes = ["hash"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "SHA-1 has practical classical collision attacks (SHAttered, 2017). That, not a quantum computer, is the reason to replace it."
-notes = "NIST retires SHA-1 by 2030. Replace with SHA-256 or SHA-3."
+notes = "NIST retires SHA-1 by the end of 2030 (NIST IR 8547: deprecated for all remaining uses and disallowed in FIPS-validated modules after 2030). Replace with SHA-256 or SHA-3."
 rationale_pt = "O SHA-1 tem ataques clássicos práticos de colisão (SHAttered, 2017). Esse é o motivo para trocá-lo, e não o computador quântico."
-notes_pt = "O NIST aposenta o SHA-1 até 2030. Troque por SHA-256 ou SHA-3."
-references = ["NIST SP 800-131A"]
+notes_pt = "O NIST aposenta o SHA-1 até o fim de 2030 (NIST IR 8547: depreciado para todos os usos restantes e proibido em módulos validados pelo FIPS após 2030). Troque por SHA-256 ou SHA-3."
+references = ["NIST SP 800-131A", "NIST IR 8547", "Stevens et al. 2017 (SHAttered)"]
 
 [[algorithm]]
 id = "sha2-256"
@@ -303,7 +348,7 @@ rationale = "Grover's algorithm leaves about 128 bits of preimage resistance, an
 notes = "CNSA 2.0 requires SHA-384 or SHA-512 for national security systems."
 rationale_pt = "O algoritmo de Grover deixa cerca de 128 bits de resistência a pré-imagem, e a busca quântica de colisões não é mais barata que a clássica."
 notes_pt = "O CNSA 2.0 exige SHA-384 ou SHA-512 em sistemas de segurança nacional."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
+references = ["NIST FIPS 180-4", "NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "sha2-384"
@@ -317,7 +362,7 @@ rationale = "A 384-bit output keeps a comfortable margin against Grover's algori
 notes = "Meets CNSA 2.0."
 rationale_pt = "Uma saída de 384 bits mantém folga confortável contra o algoritmo de Grover."
 notes_pt = "Atende ao CNSA 2.0."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
+references = ["NIST FIPS 180-4", "NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "sha2-512"
@@ -331,21 +376,7 @@ rationale = "A 512-bit output keeps a comfortable margin against Grover's algori
 notes = "Meets CNSA 2.0."
 rationale_pt = "Uma saída de 512 bits mantém folga confortável contra o algoritmo de Grover."
 notes_pt = "Atende ao CNSA 2.0."
-references = ["NIST SP 800-131A", "NSA CNSA 2.0"]
-
-[[algorithm]]
-id = "sha3"
-name = "SHA-3"
-family = "hash"
-risk = "safe"
-attack = "grover"
-purposes = ["hash"]
-pqc_alternatives = []
-rationale = "SHA-3 variants with outputs of 256 bits or more keep adequate margin against Grover's algorithm."
-notes = "No migration needed for quantum reasons."
-rationale_pt = "Variantes do SHA-3 com saída de 256 bits ou mais mantêm folga adequada contra o algoritmo de Grover."
-notes_pt = "Não precisa migrar por motivos quânticos."
-references = ["NIST FIPS 202"]
+references = ["NIST FIPS 180-4", "NIST IR 8547", "NIST SP 800-131A", "NSA CNSA 2.0"]
 
 [[algorithm]]
 id = "sha2-224"
@@ -356,10 +387,24 @@ attack = "classical"
 purposes = ["hash"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "A 224-bit output gives 112 bits of collision resistance, below the 128-bit level expected of new systems."
-notes = "NIST has proposed retiring the 224-bit hash functions by the end of 2030 (SP 800-131A Rev. 3 draft). Replace with SHA-256 or longer."
+notes = "The same applies to SHA-512/224 and SHA3-224. NIST has proposed retiring the 224-bit hash functions in the SP 800-131A Rev. 3 draft (October 2024), which had no final version as of NIST IR 8547 (October 2026). Replace with SHA-256 or longer."
 rationale_pt = "Uma saída de 224 bits dá 112 bits de resistência a colisões, abaixo do nível de 128 bits esperado de sistemas novos."
-notes_pt = "O NIST propôs aposentar as funções de hash de 224 bits até o fim de 2030 (rascunho da SP 800-131A Rev. 3). Troque por SHA-256 ou maior."
-references = ["NIST SP 800-131A"]
+notes_pt = "O mesmo vale para o SHA-512/224 e o SHA3-224. O NIST propôs aposentar as funções de hash de 224 bits no rascunho da SP 800-131A Rev. 3 (outubro de 2024), que ainda não tinha versão final quando o NIST IR 8547 foi publicado (outubro de 2026). Troque por SHA-256 ou maior."
+references = ["NIST FIPS 180-4", "NIST IR 8547", "NIST SP 800-131A Rev. 3 (draft)"]
+
+[[algorithm]]
+id = "sha3"
+name = "SHA-3"
+family = "hash"
+risk = "safe"
+attack = "grover"
+purposes = ["hash"]
+pqc_alternatives = []
+rationale = "SHA-3 variants with outputs of 256 bits or more keep adequate margin against Grover's algorithm."
+notes = "No migration needed for quantum reasons. SHA3-224 is the exception: it has the same 112-bit collision margin as SHA-224 (see that entry)."
+rationale_pt = "Variantes do SHA-3 com saída de 256 bits ou mais mantêm folga adequada contra o algoritmo de Grover."
+notes_pt = "Não precisa migrar por motivos quânticos. O SHA3-224 é a exceção: tem a mesma margem de colisão de 112 bits do SHA-224 (veja essa entrada)."
+references = ["NIST FIPS 202", "NIST IR 8547"]
 
 [[algorithm]]
 id = "ripemd160"
@@ -373,10 +418,12 @@ rationale = "A 160-bit output gives only 80 bits of collision resistance."
 notes = "Not a NIST-approved hash. Replace with SHA-256 or SHA-3."
 rationale_pt = "Uma saída de 160 bits dá só 80 bits de resistência a colisões."
 notes_pt = "Não é um hash aprovado pelo NIST. Troque por SHA-256 ou SHA-3."
-references = ["NIST SP 800-131A"]
+references = ["ISO/IEC 10118-3"]
 
 # ---------------------------------------------------------------------------
-# Post-quantum algorithms standardized by NIST in 2024
+# Post-quantum algorithms
+# NIST standardized ML-KEM, ML-DSA and SLH-DSA in 2024. LMS and XMSS come from
+# SP 800-208. FN-DSA and HQC are still being standardized.
 # ---------------------------------------------------------------------------
 
 [[algorithm]]
@@ -385,13 +432,14 @@ name = "ML-KEM (CRYSTALS-Kyber)"
 family = "pqc"
 risk = "safe"
 attack = "none"
-purposes = ["key_exchange", "encryption"]
+status = "final"
+purposes = ["key_exchange"]
 pqc_alternatives = []
 rationale = "Lattice-based key encapsulation based on module learning with errors, with no known efficient quantum attack."
-notes = "Parameter sets ML-KEM-512, 768 and 1024. ML-KEM-768 has 1184-byte public keys and 1088-byte ciphertexts. Use hybrid with X25519 during the transition."
+notes = "ML-KEM is a key-encapsulation mechanism (KEM), not a direct encryption scheme: one party encapsulates a fresh shared secret to the other's public key, which is not symmetric like Diffie-Hellman. To replace RSA encryption, combine it with a symmetric AEAD (for example through HPKE). Parameter sets ML-KEM-512, 768 and 1024; NIST recommends ML-KEM-768 as the default, while CNSA 2.0 requires ML-KEM-1024. ML-KEM-768 has 1184-byte public keys and 1088-byte ciphertexts. Use hybrid with X25519 during the transition."
 rationale_pt = "Encapsulamento de chaves baseado em reticulados (aprendizado com erros em módulos), sem ataque quântico eficiente conhecido."
-notes_pt = "Conjuntos de parâmetros ML-KEM-512, 768 e 1024. O ML-KEM-768 tem chaves públicas de 1184 bytes e textos cifrados de 1088 bytes. Use híbrido com X25519 durante a transição."
-references = ["NIST FIPS 203"]
+notes_pt = "O ML-KEM é um mecanismo de encapsulamento de chaves (KEM), e não um esquema de cifragem direta: uma parte encapsula um segredo compartilhado novo para a chave pública da outra, o que não é simétrico como no Diffie-Hellman. Para substituir a cifragem RSA, combine-o com um AEAD simétrico (por exemplo, via HPKE). Conjuntos de parâmetros ML-KEM-512, 768 e 1024; o NIST recomenda o ML-KEM-768 como padrão, enquanto o CNSA 2.0 exige o ML-KEM-1024. O ML-KEM-768 tem chaves públicas de 1184 bytes e textos cifrados de 1088 bytes. Use híbrido com X25519 durante a transição."
+references = ["NIST FIPS 203", "NIST SP 800-227", "NIST IR 8547", "NSA CNSA 2.0", "RFC 9180"]
 implementations = ["@noble/post-quantum (JavaScript)", "liboqs and liboqs-python", "OpenSSL 3.5 or later", "Bouncy Castle 1.79 or later (Java)", "crypto/mlkem (Go 1.24 or later)"]
 
 [[algorithm]]
@@ -400,13 +448,14 @@ name = "ML-DSA (CRYSTALS-Dilithium)"
 family = "pqc"
 risk = "safe"
 attack = "none"
+status = "final"
 purposes = ["signature"]
 pqc_alternatives = []
 rationale = "Lattice-based signature scheme with no known efficient quantum attack."
-notes = "Parameter sets ML-DSA-44, 65 and 87. ML-DSA-65 has 1952-byte public keys and 3309-byte signatures."
+notes = "Parameter sets ML-DSA-44, 65 and 87. ML-DSA-65 has 1952-byte public keys and 3309-byte signatures. CNSA 2.0 requires ML-DSA-87."
 rationale_pt = "Esquema de assinatura baseado em reticulados, sem ataque quântico eficiente conhecido."
-notes_pt = "Conjuntos de parâmetros ML-DSA-44, 65 e 87. O ML-DSA-65 tem chaves públicas de 1952 bytes e assinaturas de 3309 bytes."
-references = ["NIST FIPS 204"]
+notes_pt = "Conjuntos de parâmetros ML-DSA-44, 65 e 87. O ML-DSA-65 tem chaves públicas de 1952 bytes e assinaturas de 3309 bytes. O CNSA 2.0 exige o ML-DSA-87."
+references = ["NIST FIPS 204", "NIST IR 8547", "NSA CNSA 2.0"]
 implementations = ["@noble/post-quantum (JavaScript)", "liboqs and liboqs-python", "OpenSSL 3.5 or later", "Bouncy Castle 1.79 or later (Java)"]
 
 [[algorithm]]
@@ -415,11 +464,57 @@ name = "SLH-DSA (SPHINCS+)"
 family = "pqc"
 risk = "safe"
 attack = "none"
+status = "final"
 purposes = ["signature"]
 pqc_alternatives = []
 rationale = "Stateless hash-based signature scheme whose security relies only on hash function properties."
-notes = "Tiny keys (32 bytes at 128-bit security) but large signatures (7856 bytes for the 128s set) and slow signing. A conservative backup to lattice schemes."
+notes = "Tiny public keys (32 bytes at 128-bit security) but large signatures (7856 bytes for the 128s set, 17088 for the faster 128f set) and slow signing. A conservative backup to lattice schemes. NIST-approved, but not part of CNSA 2.0, which uses ML-DSA-87 and, for firmware, LMS and XMSS."
 rationale_pt = "Esquema de assinatura sem estado baseado em hash, cuja segurança depende apenas das propriedades da função de hash."
-notes_pt = "Chaves minúsculas (32 bytes com 128 bits de segurança), mas assinaturas grandes (7856 bytes no conjunto 128s) e assinatura lenta. Um reserva conservador para os esquemas de reticulados."
-references = ["NIST FIPS 205"]
+notes_pt = "Chaves públicas minúsculas (32 bytes com 128 bits de segurança), mas assinaturas grandes (7856 bytes no conjunto 128s, 17088 no conjunto 128f, mais rápido) e assinatura lenta. Serve como reserva conservadora para os esquemas de reticulados. Aprovado pelo NIST, mas fora do CNSA 2.0, que usa ML-DSA-87 e, para firmware, LMS e XMSS."
+references = ["NIST FIPS 205", "NIST IR 8547", "NSA CNSA 2.0"]
 implementations = ["@noble/post-quantum (JavaScript)", "liboqs and liboqs-python", "OpenSSL 3.5 or later", "Bouncy Castle 1.79 or later (Java)"]
+
+[[algorithm]]
+id = "lms-xmss"
+name = "LMS and XMSS (stateful hash-based signatures)"
+family = "pqc"
+risk = "safe"
+attack = "none"
+status = "final"
+purposes = ["signature"]
+pqc_alternatives = []
+rationale = "Stateful hash-based signature schemes whose security relies only on hash function properties. Each one-time key must never sign more than one message."
+notes = "Specified in NIST SP 800-208, with their multi-tree variants HSS and XMSS^MT. NIST considers them not intended for general use, because the signer must track state strictly across systems, but they may suit software and firmware signing, which is where CNSA 2.0 lists them."
+rationale_pt = "Esquemas de assinatura com estado baseados em hash, cuja segurança depende apenas das propriedades da função de hash. Cada chave de uso único nunca pode assinar mais de uma mensagem."
+notes_pt = "Especificados na NIST SP 800-208, com as variantes de múltiplas árvores HSS e XMSS^MT. O NIST os considera inadequados para uso geral, porque o signatário precisa controlar o estado com rigor entre sistemas, mas eles podem servir para assinatura de software e firmware, que é onde o CNSA 2.0 os lista."
+references = ["NIST SP 800-208", "NIST IR 8547", "NSA CNSA 2.0", "RFC 8554", "RFC 8391"]
+
+[[algorithm]]
+id = "fn-dsa"
+name = "FN-DSA (FALCON)"
+family = "pqc"
+risk = "safe"
+attack = "none"
+status = "in_development"
+purposes = ["signature"]
+pqc_alternatives = []
+rationale = "Lattice-based hash-and-sign signature scheme over NTRU lattices (the FALCON submission), with no known efficient quantum attack."
+notes = "NIST is developing the FIPS (FIPS 206) as an additional alternative to ML-DSA and SLH-DSA. It was not an approved standard as of NIST IR 8547 (October 2026), so do not treat it as one yet. Keys and signatures are much smaller than ML-DSA (FN-DSA-512: 897-byte public key and about 666-byte signature; FN-DSA-1024: 1793 bytes and about 1280 bytes, per the FALCON submission and subject to change in the final standard), but signing needs careful floating-point Gaussian sampling, which makes implementations delicate."
+rationale_pt = "Esquema de assinatura baseado em reticulados (hash-and-sign sobre reticulados NTRU, a submissão FALCON), sem ataque quântico eficiente conhecido."
+notes_pt = "O NIST está desenvolvendo o FIPS (FIPS 206) como alternativa adicional ao ML-DSA e ao SLH-DSA. Ele não era um padrão aprovado quando o NIST IR 8547 foi publicado (outubro de 2026), então não o trate como tal ainda. Chaves e assinaturas são bem menores que as do ML-DSA (FN-DSA-512: chave pública de 897 bytes e assinatura de cerca de 666 bytes; FN-DSA-1024: 1793 bytes e cerca de 1280 bytes, segundo a submissão FALCON e sujeitos a mudança no padrão final), mas a assinatura exige amostragem gaussiana em ponto flutuante cuidadosa, o que torna as implementações delicadas."
+references = ["NIST IR 8547", "NIST FIPS 206 (in development)"]
+
+[[algorithm]]
+id = "hqc"
+name = "HQC (Hamming Quasi-Cyclic)"
+family = "pqc"
+risk = "safe"
+attack = "none"
+status = "in_development"
+purposes = ["key_exchange"]
+pqc_alternatives = []
+rationale = "Code-based key encapsulation whose security rests on the difficulty of decoding quasi-cyclic codes, with no known efficient quantum attack."
+notes = "Selected by NIST in the fourth round as an alternative to ML-KEM, based on a different mathematical problem. The FIPS is still under development, so ML-KEM is the only approved post-quantum key-establishment scheme today (NIST IR 8547). Keys and ciphertexts are considerably larger than ML-KEM's."
+rationale_pt = "Encapsulamento de chaves baseado em códigos, cuja segurança depende da dificuldade de decodificar códigos quase-cíclicos, sem ataque quântico eficiente conhecido."
+notes_pt = "Escolhido pelo NIST na quarta rodada como alternativa ao ML-KEM, com base num problema matemático diferente. O FIPS ainda está em desenvolvimento, então hoje o ML-KEM é o único esquema pós-quântico aprovado para estabelecimento de chaves (NIST IR 8547). Chaves e textos cifrados são bem maiores que os do ML-KEM."
+references = ["NIST IR 8545", "NIST IR 8547"]
