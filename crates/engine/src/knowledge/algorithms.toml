@@ -22,7 +22,7 @@
 #   nist_status        (optional) Approval status in the vocabulary of NIST SP 800-131A,
 #                      as of NIST IR 8547 (October 2026) and SP 800-131A Rev. 2:
 #                        acceptable    approved for use today; it may have a scheduled
-#                                      deprecation (see `deprecate_after`)
+#                                      deprecation
 #                        deprecated    may be used, but with some security risk
 #                        legacy_use    only to process already protected data
 #                                      (decrypt, verify)
@@ -37,13 +37,6 @@
 #                      for public-key entries, stronger classical algorithms for weak
 #                      symmetric ciphers and hashes.
 #   rationale, notes   Explanation in English; rationale_pt and notes_pt in Portuguese.
-#   deprecate_after    (optional) Date after which NIST IR 8547 deprecates the
-#                      algorithm.
-#   disallow_after     (optional) Date after which NIST IR 8547 disallows it. Both
-#                      fields exist only for quantum-vulnerable public-key algorithms.
-#                      IR 8547 gives just the year ("after 2030", "after 2035"), so the
-#                      dates are set to December 31 of that year. Native TOML dates
-#                      (YYYY-MM-DD).
 #   references         Standards and papers backing the entry.
 
 version = "2026-12"
@@ -61,9 +54,7 @@ nist_status = "acceptable"
 purposes = ["key_exchange", "signature", "encryption"]
 pqc_alternatives = ["ml-kem", "ml-dsa", "slh-dsa"]
 rationale = "Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help."
-notes = "RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. Key transport and RSA encryption are replaced by ML-KEM (a KEM, used together with a symmetric cipher for the data); signatures by ML-DSA or SLH-DSA. For firmware and software signing, the stateful LMS and XMSS schemes (SP 800-208) are also approved, but need strict state management."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. Key transport and RSA encryption are replaced by ML-KEM (a KEM, used together with a symmetric cipher for the data); signatures by ML-DSA or SLH-DSA. For firmware and software signing, the stateful LMS and XMSS schemes (SP 800-208) are also approved, but need strict state management. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "A segurança depende da fatoração de inteiros, que o algoritmo de Shor resolve em tempo polinomial num computador quântico grande o bastante. Chaves maiores não ajudam."
 notes_pt = "Assinaturas RSA-2048 têm 256 bytes; as do ML-DSA-65 têm 3309 bytes e as chaves públicas 1952 bytes. O transporte de chaves e a cifragem RSA são substituídos pelo ML-KEM (um KEM, usado junto com uma cifra simétrica para os dados); as assinaturas, por ML-DSA ou SLH-DSA. Para assinatura de firmware e software, os esquemas com estado LMS e XMSS (SP 800-208) também são aprovados, mas exigem controle rigoroso do estado."
 references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST SP 800-56B", "NIST SP 800-208", "NIST FIPS 203", "NIST FIPS 204", "Gidney and Ekera 2021"]
@@ -77,9 +68,7 @@ nist_status = "acceptable"
 purposes = ["key_exchange"]
 pqc_alternatives = ["ml-kem"]
 rationale = "Security rests on the discrete logarithm problem in a finite field, which Shor's algorithm solves in polynomial time."
-notes = "Recorded traffic can be decrypted later (harvest now, decrypt later), so key exchange is the most urgent use to migrate. Prefer a hybrid with ML-KEM during the transition."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "Recorded traffic can be decrypted later (harvest now, decrypt later), so key exchange is the most urgent use to migrate. Prefer a hybrid with ML-KEM during the transition. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "A segurança depende do problema do logaritmo discreto em corpo finito, que o algoritmo de Shor resolve em tempo polinomial."
 notes_pt = "O tráfego gravado pode ser decifrado depois (colher agora, decifrar depois), então a troca de chaves é o uso mais urgente de migrar. Prefira um esquema híbrido com ML-KEM durante a transição."
 references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 203"]
@@ -93,9 +82,7 @@ nist_status = "acceptable"
 purposes = ["key_exchange"]
 pqc_alternatives = ["ml-kem"]
 rationale = "Security rests on the elliptic curve discrete logarithm problem, which Shor's algorithm solves in polynomial time."
-notes = "Harvest-now-decrypt-later applies. A P-256 public key is 65 bytes (uncompressed); an ML-KEM-768 public key is 1184 bytes and its ciphertext 1088 bytes."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "Harvest-now-decrypt-later applies. A P-256 public key is 65 bytes (uncompressed); an ML-KEM-768 public key is 1184 bytes and its ciphertext 1088 bytes. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "A segurança depende do problema do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve em tempo polinomial."
 notes_pt = "Vale o risco de colher agora, decifrar depois. Uma chave pública P-256 tem 65 bytes (não comprimida); uma chave pública ML-KEM-768 tem 1184 bytes e o texto cifrado 1088 bytes."
 references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 203"]
@@ -149,9 +136,7 @@ nist_status = "acceptable"
 purposes = ["signature"]
 pqc_alternatives = ["ml-dsa", "slh-dsa"]
 rationale = "Security rests on the elliptic curve discrete logarithm problem. A quantum attacker can forge signatures once able to recover private keys."
-notes = "Signatures are about 64 bytes for P-256 versus 2420 to 4627 bytes for ML-DSA. Long-lived signatures (firmware, certificates) should migrate first. NIST notes that signatures are not exposed to harvest-now-decrypt-later, but the signature migration is still urgent because it is long and needs many parties to coordinate; devices whose verification code cannot be updated should require quantum-resistant signatures from the start. For firmware and software signing, LMS and XMSS (SP 800-208) are also approved."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "Signatures are about 64 bytes for P-256 versus 2420 to 4627 bytes for ML-DSA. Long-lived signatures (firmware, certificates) should migrate first. NIST notes that signatures are not exposed to harvest-now-decrypt-later, but the signature migration is still urgent because it is long and needs many parties to coordinate; devices whose verification code cannot be updated should require quantum-resistant signatures from the start. For firmware and software signing, LMS and XMSS (SP 800-208) are also approved. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "A segurança depende do problema do logaritmo discreto em curvas elípticas. Um atacante quântico pode forjar assinaturas assim que conseguir recuperar chaves privadas."
 notes_pt = "As assinaturas têm cerca de 64 bytes no P-256, contra 2420 a 4627 bytes no ML-DSA. Assinaturas de longa duração (firmware, certificados) devem migrar primeiro. O NIST observa que assinaturas não sofrem com colher agora, decifrar depois, mas a migração delas continua urgente porque é longa e exige coordenação entre muitas partes; dispositivos cujo código de verificação não pode ser atualizado devem exigir assinaturas resistentes a ataques quânticos desde o início. Para assinatura de firmware e software, LMS e XMSS (SP 800-208) também são aprovados."
 references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "NIST FIPS 205", "NIST SP 800-208"]
@@ -165,9 +150,7 @@ nist_status = "acceptable"
 purposes = ["signature"]
 pqc_alternatives = ["ml-dsa", "slh-dsa"]
 rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves."
-notes = "Ed25519 signatures are 64 bytes and public keys 32 bytes; ML-DSA-44 uses 2420-byte signatures and 1312-byte public keys."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "Ed25519 signatures are 64 bytes and public keys 32 bytes; ML-DSA-44 uses 2420-byte signatures and 1312-byte public keys. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve."
 notes_pt = "Assinaturas Ed25519 têm 64 bytes e chaves públicas 32 bytes; o ML-DSA-44 usa assinaturas de 2420 bytes e chaves públicas de 1312 bytes."
 references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "RFC 8032"]
@@ -181,9 +164,7 @@ nist_status = "acceptable"
 purposes = ["signature"]
 pqc_alternatives = ["ml-dsa", "slh-dsa"]
 rationale = "Edwards-curve signatures rely on the elliptic curve discrete logarithm problem, which Shor's algorithm solves. A larger curve does not help."
-notes = "Ed448 signatures are 114 bytes and public keys 57 bytes; ML-DSA-65 uses 3309-byte signatures and 1952-byte public keys."
-deprecate_after = 2030-12-31
-disallow_after = 2035-12-31
+notes = "Ed448 signatures are 114 bytes and public keys 57 bytes; ML-DSA-65 uses 3309-byte signatures and 1952-byte public keys. NIST IR 8547 deprecates this after 2030, and disallows after 2035."
 rationale_pt = "Assinaturas em curvas de Edwards dependem do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve. Uma curva maior não ajuda."
 notes_pt = "Assinaturas Ed448 têm 114 bytes e chaves públicas 57 bytes; o ML-DSA-65 usa assinaturas de 3309 bytes e chaves públicas de 1952 bytes."
 references = ["NIST IR 8547", "NIST FIPS 186-5", "NIST FIPS 204", "RFC 8032"]
