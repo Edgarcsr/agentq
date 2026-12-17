@@ -32,16 +32,32 @@ impl Purpose {
     }
 }
 
-/// How a known quantum attack affects an algorithm.
+/// Approval status of an algorithm in the vocabulary of NIST SP 800-131A, as
+/// of NIST IR 8547. It describes NIST policy, not cryptographic strength.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum QuantumRisk {
-    /// Broken by Shor's algorithm in polynomial time (RSA, DH, elliptic curves).
-    Broken,
-    /// Security margin reduced by Grover's algorithm (symmetric ciphers, hashes).
-    Weakened,
-    /// Not meaningfully affected, or already a post-quantum algorithm.
-    Safe,
+pub enum NistStatus {
+    /// Approved for use today; it may have a scheduled deprecation.
+    Acceptable,
+    /// May be used, but with some security risk.
+    Deprecated,
+    /// Only to process already protected data (decrypt, verify).
+    LegacyUse,
+    /// No longer allowed to apply protection.
+    Disallowed,
+    /// Never approved, or not yet approved.
+    NotApproved,
+}
+
+impl NistStatus {
+    /// Every status, in the order reports list them.
+    pub const ALL: [NistStatus; 5] = [
+        NistStatus::Acceptable,
+        NistStatus::Deprecated,
+        NistStatus::LegacyUse,
+        NistStatus::Disallowed,
+        NistStatus::NotApproved,
+    ];
 }
 
 /// How sure the analyzer is that a finding is a real cryptographic use.

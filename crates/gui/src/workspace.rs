@@ -7,7 +7,6 @@ use chrono::Timelike;
 use engine::analysis::{Analysis, analyze_directory, is_analyzed};
 use engine::assess::{Assessment, Urgency, relocalize};
 use engine::detect::Language;
-use engine::finding::QuantumRisk;
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
 use gpui_kit::assets::IconName as Lucide;
@@ -533,11 +532,7 @@ fn chip(
 }
 
 fn details(a: &Assessment, stacked: bool, pal: Pal) -> AnyElement {
-    let risk = match a.risk {
-        QuantumRisk::Broken => pal.ui.broken_by_quantum.to_string(),
-        QuantumRisk::Weakened => pal.ui.weakened.to_lowercase(),
-        QuantumRisk::Safe => pal.ui.safe.to_lowercase(),
-    };
+    let status = pal.lang.nist_status(a.nist_status);
     v_flex()
         .id("details")
         .when(!stacked, |s| s.size_full())
@@ -560,7 +555,7 @@ fn details(a: &Assessment, stacked: bool, pal: Pal) -> AnyElement {
                 .text_color(pal.muted)
                 .child(dot(pal.urgency(a.urgency)))
                 .child(format!(
-                    "{} · {} · {risk}",
+                    "{} · {} · {status}",
                     a.finding.library,
                     pal.lang.purpose(a.finding.purpose)
                 )),
@@ -799,24 +794,23 @@ impl Workspace {
         self.recents.record(path, summary);
         let _ = self.recents.save();
         let ui = Ui::of(self.lang);
-        let (kind, title) = if summary.broken > 0 {
+        let (kind, title) = if summary.urgent > 0 {
             (NotificationType::Warning, ui.toast_scan_risks)
         } else {
             (NotificationType::Success, ui.toast_scan_done)
         };
+        // The statuses that occur, from the worst to acceptable.
+        let counts: Vec<String> = summary
+            .by_nist_status()
+            .into_iter()
+            .rev()
+            .filter(|(_, n)| *n > 0)
+            .map(|(status, n)| format!("{n} {}", self.lang.nist_status(status)))
+            .collect();
         self.toast(
             kind,
             title,
-            format!(
-                "{}: {} {} · {} {} · {} {}",
-                project_name(path),
-                summary.broken,
-                ui.broken.to_lowercase(),
-                summary.weakened,
-                ui.weakened.to_lowercase(),
-                summary.safe,
-                ui.safe.to_lowercase()
-            ),
+            format!("{}: {}", project_name(path), counts.join(" · ")),
         );
         cx.notify();
     }
@@ -1884,21 +1878,23 @@ impl Workspace {
         // The verdict first, in plain words.
         let verdict = if summary.total() == 0 {
             pal.ui.no_crypto.to_string()
-        } else if summary.broken > 0 {
-            pal.ui.verdict_broken(summary.broken)
-        } else if summary.weakened > 0 {
-            pal.ui.verdict_weakened(summary.weakened)
+        } else if summary.disallowed + summary.not_approved > 0 {
+            pal.ui
+                .verdict_not_allowed(summary.disallowed + summary.not_approved)
+        } else if summary.deprecated + summary.legacy_use > 0 {
+            pal.ui
+                .verdict_phasing_out(summary.deprecated + summary.legacy_use)
+        } else if summary.urgent + summary.medium + summary.low > 0 {
+            pal.ui
+                .verdict_scheduled(summary.urgent + summary.medium + summary.low)
         } else {
             pal.ui.nothing_at_risk.to_string()
         };
-        let detail = pal.ui.summary_line(
-            summary.weakened,
-            summary.safe,
-            summary.files,
-            summary.urgent,
-        );
+        let detail = pal
+            .ui
+            .summary_line(summary.acceptable, summary.files, summary.urgent);
 
-        // The split between broken, weakened and safe, as a ring.
+        // The split between the urgency levels, as a ring.
         let slices = vec![
             (pal.ui.urgency(Urgency::None), summary.none, pal.green),
             (pal.ui.urgency(Urgency::Low), summary.low, pal.yellow),

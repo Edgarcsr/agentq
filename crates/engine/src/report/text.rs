@@ -51,8 +51,8 @@ pub fn render(report: &Report) -> String {
         fill(t.report_uses_found, &[("n", &summary.findings)])
     )
     .unwrap();
-    for (risk, count) in &summary.by_risk {
-        writeln!(out, "  {count:>4} {}", lang.risk_key(risk)).unwrap();
+    for (status, count) in &summary.by_nist_status {
+        writeln!(out, "  {count:>4} {}", lang.nist_status_key(status)).unwrap();
     }
     if summary.findings > 0 {
         let urgent = summary.by_urgency.get("high").copied().unwrap_or(0);
@@ -190,14 +190,13 @@ mod tests {
             "base de conhecimento:",
             "4 arquivo(s) detectado(s) em project",
             "3 uso(s) de criptografia encontrado(s)",
-            "quebrado",
+            "aceitável",
             "precisam de atenção urgente",
             "Achados (mais urgentes primeiro)",
             "[ALTA] ECDH (NIST curves) (troca de chaves) 256-bit",
             "confiança: Alta",
             "Por quê:",
             "Substituir por: ML-KEM (CRYSTALS-Kyber)",
-            "Implementações:",
             "Nota:",
             "[NENHUMA]",
         ] {

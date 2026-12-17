@@ -6,8 +6,8 @@
 //! too, because knowing what is already migrated is part of the answer.
 
 use super::{Report, urgency_name};
-use crate::finding::{Finding, Purpose, QuantumRisk};
-use crate::knowledge::{Family, KnowledgeBase};
+use crate::finding::{Finding, Purpose};
+use crate::knowledge::{Attack, Family, KnowledgeBase};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
@@ -61,9 +61,9 @@ fn classical_security(algorithm: &str, key_size: Option<u32>) -> Option<u32> {
 }
 
 /// NIST post-quantum security level (0: broken by a quantum computer).
-fn quantum_level(algorithm: &str, risk: QuantumRisk, key_size: Option<u32>) -> Option<u32> {
-    match (risk, algorithm, key_size) {
-        (QuantumRisk::Broken, _, _) => Some(0),
+fn quantum_level(algorithm: &str, attack: &Attack, key_size: Option<u32>) -> Option<u32> {
+    match (attack, algorithm, key_size) {
+        (Attack::Shor, _, _) => Some(0),
         (_, "aes-128", _) => Some(1),
         (_, "aes-192", _) => Some(3),
         (_, "aes-256", _) => Some(5),
@@ -171,7 +171,7 @@ pub fn render(report: &Report) -> String {
             if let Some(level) = classical_security(algorithm, *key_size) {
                 properties["classicalSecurityLevel"] = json!(level);
             }
-            if let Some(level) = quantum_level(algorithm, first.risk, *key_size) {
+            if let Some(level) = quantum_level(algorithm, &first.attack, *key_size) {
                 properties["nistQuantumSecurityLevel"] = json!(level);
             }
             let reference = match key_size {
@@ -180,7 +180,7 @@ pub fn render(report: &Report) -> String {
             };
             let urgency = group.iter().map(|a| a.urgency).max().unwrap_or(first.urgency);
             let mut component_properties = vec![
-                json!({ "name": "agentq:quantumRisk", "value": super::risk_name(first.risk) }),
+                json!({ "name": "agentq:nistStatus", "value": super::nist_status_name(first.nist_status) }),
                 json!({ "name": "agentq:urgency", "value": urgency_name(urgency) }),
             ];
             let alternatives = super::recommendation_names(first);
@@ -310,15 +310,9 @@ mod tests {
         assert_eq!(classical_security("ecdsa", Some(256)), Some(128));
         assert_eq!(classical_security("aes-256", Some(256)), Some(256));
         assert_eq!(classical_security("md5", None), None);
-        assert_eq!(
-            quantum_level("rsa", QuantumRisk::Broken, Some(2048)),
-            Some(0)
-        );
-        assert_eq!(
-            quantum_level("aes-256", QuantumRisk::Weakened, None),
-            Some(5)
-        );
-        assert_eq!(quantum_level("sha2-256", QuantumRisk::Safe, None), None);
+        assert_eq!(quantum_level("rsa", &Attack::Shor, Some(2048)), Some(0));
+        assert_eq!(quantum_level("aes-256", &Attack::Grover, None), Some(5));
+        assert_eq!(quantum_level("sha2-256", &Attack::Grover, None), None);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 use super::app::{App, Areas, Tab};
 use super::overview;
 use engine::assess::{Assessment, Urgency};
+use engine::finding::NistStatus;
 use engine::i18n::{Lang, fill};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Flex, Layout, Rect};
@@ -400,8 +401,12 @@ fn detail_lines(a: &Assessment, root: &str, lang: Lang) -> Vec<Line<'static>> {
             ),
         ),
         field(
+            t.label_nist_status,
+            Span::styled(lang.nist_status(a.nist_status), Style::new().fg(FG)),
+        ),
+        field(
             t.label_quantum,
-            Span::styled(lang.risk_sentence(a.risk, &a.attack), Style::new().fg(FG)),
+            Span::styled(lang.attack_sentence(&a.attack), Style::new().fg(FG)),
         ),
         field(
             t.label_purpose,
@@ -496,37 +501,47 @@ fn render_footer(frame: &mut Frame, area: Rect, app: &App) {
     let lang = app.lang;
     let t = lang.t();
     let counts = app.counts();
-    let mut summary = vec![
-        Span::styled(
-            format!(" {} ", fill(t.footer_uses, &[("n", &counts.total)])),
-            Style::new().fg(FG).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            format!("{} ", fill(t.footer_broken, &[("n", &counts.broken)])),
-            Style::new().fg(FG).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            format!("{} ", fill(t.footer_weakened, &[("n", &counts.weakened)])),
-            Style::new().fg(FG),
-        ),
-        Span::styled(
-            fill(t.footer_safe, &[("n", &counts.safe)]),
-            Style::new().fg(MUTED),
-        ),
-        Span::styled(
+    let mut summary = vec![Span::styled(
+        format!(" {} ", fill(t.footer_uses, &[("n", &counts.total)])),
+        Style::new().fg(FG).add_modifier(Modifier::BOLD),
+    )];
+    // Only the statuses that occur, from the worst to acceptable.
+    for status in NistStatus::ALL.into_iter().rev() {
+        let n = counts.of(status);
+        if n == 0 {
+            continue;
+        }
+        let style = match status {
+            NistStatus::Disallowed | NistStatus::NotApproved => {
+                Style::new().fg(FG).add_modifier(Modifier::BOLD)
+            }
+            NistStatus::Deprecated | NistStatus::LegacyUse => Style::new().fg(FG),
+            NistStatus::Acceptable => Style::new().fg(MUTED),
+        };
+        summary.push(Span::styled(
             format!(
-                "   {}",
+                "{} ",
                 fill(
-                    t.footer_filters,
-                    &[
-                        ("safe", &lang.on_off(app.hide_safe)),
-                        ("confidence", &lang.confidence(app.min_confidence)),
-                    ]
+                    t.footer_status,
+                    &[("n", &n), ("status", &lang.nist_status(status))]
                 )
             ),
-            Style::new().fg(MUTED),
+            style,
+        ));
+    }
+    summary.push(Span::styled(
+        format!(
+            "  {}",
+            fill(
+                t.footer_filters,
+                &[
+                    ("safe", &lang.on_off(app.hide_safe)),
+                    ("confidence", &lang.confidence(app.min_confidence)),
+                ]
+            )
         ),
-    ];
+        Style::new().fg(MUTED),
+    ));
     // A message about the last action replaces the totals until the next key,
     // so it is never pushed off the line by them.
     if app.scanning {

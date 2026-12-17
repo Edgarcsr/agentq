@@ -24,9 +24,14 @@ pub fn render(report: &Report) -> String {
     .unwrap();
 
     writeln!(out, "## {}\n", t.report_summary).unwrap();
-    writeln!(out, "| {} | {} |\n| --- | ---: |", t.md_risk, t.md_count).unwrap();
-    for (risk, count) in &summary.by_risk {
-        writeln!(out, "| {} | {count} |", lang.risk_key(risk)).unwrap();
+    writeln!(
+        out,
+        "| {} | {} |\n| --- | ---: |",
+        t.md_nist_status, t.md_count
+    )
+    .unwrap();
+    for (status, count) in &summary.by_nist_status {
+        writeln!(out, "| {} | {count} |", lang.nist_status_key(status)).unwrap();
     }
     writeln!(
         out,
@@ -107,8 +112,8 @@ pub fn render(report: &Report) -> String {
             finding.library,
             t.md_confidence,
             lang.confidence(finding.confidence),
-            t.md_quantum_risk,
-            lang.risk(assessment.risk),
+            t.md_nist_status,
+            lang.nist_status(assessment.nist_status),
             assessment.attack
         )
         .unwrap();
@@ -145,7 +150,7 @@ mod tests {
         let files = fixtures::files();
         let md = render(&fixtures::report(&files));
         assert!(md.starts_with("# agentq report"));
-        assert!(md.contains("| broken | 2 |"));
+        assert!(md.contains("| acceptable | 3 |"));
         assert!(md.contains("| JS/TS | 2 | 50.0% |"));
         assert!(
             md.contains("| high | ECDH (NIST curves) | key exchange | 256-bit | `src/b.ts:7` |")
@@ -169,15 +174,15 @@ mod tests {
             "# Relatório do agentq",
             "- **Analisado:** `project`",
             "## Resumo",
-            "| Risco | Qtde |",
-            "| quebrado | 2 |",
+            "| Status NIST | Qtde |",
+            "| aceitável | 3 |",
             "| Linguagem | Arquivos | Participação |",
             "## Achados",
             "| Urgência | Algoritmo | Propósito | Tamanho da chave | Local | Substituir por |",
             "| alta | ECDH (NIST curves) | troca de chaves | 256-bit |",
             "### ECDH (NIST curves) em `src/b.ts:7:5`",
             "- **Biblioteca:** node:crypto",
-            "- **Risco quântico:** quebrado (Shor)",
+            "- **Status NIST:** aceitável (Shor)",
         ] {
             assert!(md.contains(expected), "missing `{expected}` in:\n{md}");
         }

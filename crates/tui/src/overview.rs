@@ -23,18 +23,24 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     stat(
         frame,
         columns[1],
-        t.ov_vulnerable,
-        counts.broken,
-        t.ov_broken_by_shor,
+        t.ov_not_allowed,
+        counts.disallowed + counts.not_approved,
+        t.ov_disallowed_or_not_approved,
     );
     stat(
         frame,
         columns[2],
-        t.ov_weakened,
-        counts.weakened,
-        t.ov_weakened_by_grover,
+        t.ov_phasing_out,
+        counts.deprecated + counts.legacy_use,
+        t.ov_deprecated_or_legacy,
     );
-    stat(frame, columns[3], t.ov_safe, counts.safe, t.ov_no_migration);
+    stat(
+        frame,
+        columns[3],
+        t.ov_acceptable,
+        counts.acceptable,
+        t.ov_approved_by_nist,
+    );
 
     let [left, right] = Layout::horizontal([Constraint::Percentage(50); 2]).areas(body);
     let [urgency_area, algorithms_area] =

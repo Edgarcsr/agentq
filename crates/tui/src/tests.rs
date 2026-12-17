@@ -8,7 +8,7 @@ use super::{Cmd, Msg, Screen, Tui, perform};
 use engine::analysis::Analysis;
 use engine::analysis::analyze_directory;
 use engine::assess::Urgency;
-use engine::finding::{Confidence, QuantumRisk};
+use engine::finding::Confidence;
 use engine::i18n::Lang;
 use engine::report::fixtures;
 use ratatui::Terminal;
@@ -70,10 +70,10 @@ fn wide_layout_shows_header_list_details_and_footer() {
         "Details",
         "Why it matters",
         "Replace with",
-        "ML-KEM (CRYSTALS-Kyber)",
+        "ML-DSA",
         "3 use(s)",
-        "2 broken",
-        "hide safe: off",
+        "3 acceptable",
+        "hide OK: off",
         "back",
     ] {
         assert!(
@@ -96,12 +96,15 @@ fn details_follow_the_selection() {
     let mut app = app();
     let first = draw(&mut app, 120, 32);
     assert!(first.contains("broken by Shor's algorithm"));
-    assert!(first.contains("key exchange"));
+    assert!(first.contains("acceptable"));
+    assert!(first.contains("signature"), "{first}");
+    assert!(first.contains("ML-DSA"), "{first}");
 
     app.handle_key(KeyCode::Down);
     let second = draw(&mut app, 120, 32);
-    assert!(second.contains("ECDSA"), "{second}");
-    assert!(second.contains("ML-DSA"), "{second}");
+    assert!(second.contains("ECDH"), "{second}");
+    assert!(second.contains("key exchange"), "{second}");
+    assert!(second.contains("ML-KEM"), "{second}");
 
     app.handle_key(KeyCode::Char('G'));
     let last = draw(&mut app, 120, 32);
@@ -131,13 +134,13 @@ fn empty_analysis_says_nothing_was_found() {
 fn filters_that_hide_everything_explain_why() {
     let safe_only: Vec<_> = fixtures::assessments()
         .into_iter()
-        .filter(|a| a.risk == QuantumRisk::Safe)
+        .filter(|a| a.urgency == Urgency::None)
         .collect();
     let mut app = app_with(safe_only);
     app.handle_key(KeyCode::Char('s'));
     let screen = draw(&mut app, 100, 24);
     assert!(screen.contains("hidden by the filters"), "{screen}");
-    assert!(screen.contains("hide safe: on"), "{screen}");
+    assert!(screen.contains("hide OK: on"), "{screen}");
 }
 
 #[test]
@@ -161,6 +164,8 @@ fn help_overlay_lists_the_keys() {
 #[test]
 fn long_details_can_be_scrolled_to_the_very_end() {
     let mut app = app();
+    // The ECDH, whose notes end the details.
+    app.handle_key(KeyCode::Down);
     let top = draw(&mut app, 100, 16);
     assert!(
         app.detail_max_scroll > 0,
@@ -217,7 +222,7 @@ fn help_overlay_explains_every_urgency_level() {
     let mut app = app();
     app.handle_key(KeyCode::Char('?'));
     let screen = draw(&mut app, 100, 30);
-    for expected in ["HIGH", "MED ", "LOW ", "OK  ", "already post-quantum"] {
+    for expected in ["HIGH", "MED ", "LOW ", "OK  ", "nothing scheduled"] {
         assert!(
             screen.contains(expected),
             "missing `{expected}` in:\n{screen}"
@@ -233,9 +238,9 @@ fn overview_shows_totals_and_rankings() {
     for expected in [
         "1 Overview",
         "2 Findings (3)",
-        "Quantum-vulnerable",
-        "Weakened",
-        "Already safe",
+        "Not allowed",
+        "Phasing out",
+        "Acceptable",
         "By urgency",
         "Top algorithms",
         "ECDH (NIST curves)",
@@ -354,8 +359,8 @@ fn clicking_an_urgency_on_the_overview_opens_its_first_finding() {
             .0
     };
 
-    let medium = row(Urgency::Medium);
-    click(&mut app, medium.x + 2, medium.y);
+    let high = row(Urgency::High);
+    click(&mut app, high.x + 2, high.y);
     assert_eq!(app.tab, Tab::Findings);
     assert_eq!(
         app.selected_assessment().unwrap().finding.algorithm,
@@ -625,8 +630,8 @@ fn the_findings_page_in_portuguese() {
         "Por que importa",
         "Substituir por",
         "3 uso(s)",
-        "2 quebrado(s)",
-        "ocultar seguros: desativado · confiança mínima: Baixa",
+        "3 aceitável",
+        "ocultar OK: desativado · confiança mínima: Baixa",
         "voltar",
     ] {
         assert!(
@@ -643,11 +648,11 @@ fn the_overview_in_portuguese() {
     app.handle_key(KeyCode::Char('1'));
     let screen = draw(&mut app, 130, 34);
     for expected in [
-        "Vulneráveis a quânticos",
-        "quebrados por Shor",
-        "Enfraquecidos",
-        "Já seguros",
-        "nada a migrar",
+        "Não permitidos",
+        "proibidos ou não aprovados",
+        "Em desuso",
+        "Aceitáveis",
+        "aprovados pelo NIST",
         "Por urgência",
         "Algoritmos mais usados",
         "Revisar primeiro",
@@ -670,9 +675,9 @@ fn the_help_in_portuguese_fits_and_lists_the_language_key() {
         "selecionar um achado",
         "analisar a pasta de novo",
         "trocar o idioma",
-        "ALTA  troca de chaves",
-        "BAIXA enfraquecido pelo algoritmo de Grover",
-        "seguro, ou já pós-quântico",
+        "ALTA  proibido, não aprovado",
+        "BAIXA depreciado",
+        "aceitável pelo NIST, nada agendado",
     ] {
         assert!(
             screen.contains(expected),
@@ -684,6 +689,7 @@ fn the_help_in_portuguese_fits_and_lists_the_language_key() {
 #[test]
 fn the_l_key_switches_the_language_and_rewrites_the_advice() {
     let mut app = app();
+    app.handle_key(KeyCode::Down);
     assert!(draw(&mut app, 130, 34).contains("Why it matters"));
     let before = app.selected_assessment().unwrap().advice.clone();
 

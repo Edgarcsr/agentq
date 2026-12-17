@@ -1,8 +1,8 @@
 //! State of the terminal interface, independent of how it is drawn.
 
 use engine::analysis::Analysis;
-use engine::assess::{Assessment, Urgency, assess_all};
-use engine::finding::{Confidence, QuantumRisk};
+use engine::assess::{Assessment, Urgency, relocalize};
+use engine::finding::{Confidence, NistStatus};
 use engine::i18n::{Lang, fill};
 use engine::knowledge::KnowledgeBase;
 use engine::report::sort_most_urgent_first;
@@ -44,13 +44,28 @@ pub struct Areas {
     pub urgency_rows: Vec<(Rect, Urgency)>,
 }
 
-/// How many visible findings fall in each risk class.
+/// How many visible findings have each NIST status.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counts {
     pub total: usize,
-    pub broken: usize,
-    pub weakened: usize,
-    pub safe: usize,
+    pub acceptable: usize,
+    pub deprecated: usize,
+    pub legacy_use: usize,
+    pub disallowed: usize,
+    pub not_approved: usize,
+}
+
+impl Counts {
+    /// The count of one status.
+    pub fn of(&self, status: NistStatus) -> usize {
+        match status {
+            NistStatus::Acceptable => self.acceptable,
+            NistStatus::Deprecated => self.deprecated,
+            NistStatus::LegacyUse => self.legacy_use,
+            NistStatus::Disallowed => self.disallowed,
+            NistStatus::NotApproved => self.not_approved,
+        }
+    }
 }
 
 pub struct App {
@@ -135,7 +150,7 @@ impl App {
             .all
             .iter()
             .filter(|a| a.finding.confidence >= self.min_confidence)
-            .filter(|a| !self.hide_safe || a.risk != QuantumRisk::Safe)
+            .filter(|a| !self.hide_safe || a.urgency != Urgency::None)
             .collect();
         sort_most_urgent_first(&mut visible);
         visible
@@ -145,15 +160,17 @@ impl App {
         self.visible().get(self.selected).copied()
     }
 
-    /// Counts of the visible findings by risk.
+    /// Counts of the visible findings by NIST status.
     pub fn counts(&self) -> Counts {
         let mut counts = Counts::default();
         for assessment in self.visible() {
             counts.total += 1;
-            match assessment.risk {
-                QuantumRisk::Broken => counts.broken += 1,
-                QuantumRisk::Weakened => counts.weakened += 1,
-                QuantumRisk::Safe => counts.safe += 1,
+            match assessment.nist_status {
+                NistStatus::Acceptable => counts.acceptable += 1,
+                NistStatus::Deprecated => counts.deprecated += 1,
+                NistStatus::LegacyUse => counts.legacy_use += 1,
+                NistStatus::Disallowed => counts.disallowed += 1,
+                NistStatus::NotApproved => counts.not_approved += 1,
             }
         }
         counts
@@ -229,8 +246,8 @@ impl App {
             return;
         }
         self.lang = lang;
-        let findings: Vec<_> = self.all.iter().map(|a| a.finding.clone()).collect();
-        self.all = assess_all(&findings, KnowledgeBase::embedded(), lang);
+        let all = std::mem::take(&mut self.all);
+        self.all = relocalize(all, KnowledgeBase::embedded(), lang);
     }
 
     pub fn handle_key(&mut self, key: KeyCode) -> Option<Command> {
@@ -447,7 +464,7 @@ mod tests {
 
     #[test]
     fn findings_are_listed_most_urgent_first() {
-        assert_eq!(algorithms(&app()), ["ecdh", "ecdsa", "sha2-256"]);
+        assert_eq!(algorithms(&app()), ["ecdsa", "ecdh", "sha2-256"]);
     }
 
     #[test]
@@ -475,7 +492,7 @@ mod tests {
         app.handle_key(KeyCode::Char('G'));
         app.handle_key(KeyCode::Char('s'));
         assert!(app.hide_safe);
-        assert_eq!(algorithms(&app), ["ecdh", "ecdsa"]);
+        assert_eq!(algorithms(&app), ["ecdsa", "ecdh"]);
         assert_eq!(app.selected, 1);
         assert_eq!(app.hidden(), 1);
         app.handle_key(KeyCode::Char('s'));
@@ -503,13 +520,14 @@ mod tests {
             app.counts(),
             Counts {
                 total: 3,
-                broken: 2,
-                weakened: 0,
-                safe: 1
+                acceptable: 3,
+                ..Counts::default()
             }
         );
+        // Hiding what needs nothing leaves the SHA-256 out.
         app.handle_key(KeyCode::Char('s'));
-        assert_eq!(app.counts().safe, 0);
+        assert_eq!(app.counts().total, 2);
+        assert_eq!(app.counts().acceptable, 2);
     }
 
     #[test]
@@ -592,8 +610,8 @@ mod tests {
         assert_eq!(
             app.urgency_counts(),
             [
-                (Urgency::High, 1),
-                (Urgency::Medium, 1),
+                (Urgency::High, 2),
+                (Urgency::Medium, 0),
                 (Urgency::Low, 0),
                 (Urgency::None, 1)
             ]
@@ -603,12 +621,15 @@ mod tests {
         assert_eq!(app.top_algorithms(1).len(), 1);
 
         let files = app.top_files(5);
-        // src/a.js holds a medium and a safe finding, src/b.ts a high one.
-        assert_eq!(files[0].0, PathBuf::from("src/b.ts"));
-        assert_eq!(files[0].2, Urgency::High);
+        // Both files hold a high finding; src/a.js also has one that needs
+        // nothing, so it ranks first by count.
         assert_eq!(
-            (files[1].0.clone(), files[1].1),
-            (PathBuf::from("src/a.js"), 2)
+            (files[0].0.clone(), files[0].1, files[0].2),
+            (PathBuf::from("src/a.js"), 2, Urgency::High)
+        );
+        assert_eq!(
+            (files[1].0.clone(), files[1].1, files[1].2),
+            (PathBuf::from("src/b.ts"), 1, Urgency::High)
         );
 
         assert_eq!(
