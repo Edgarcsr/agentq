@@ -8,7 +8,7 @@ mod text;
 
 use crate::assess::{Assessment, Urgency};
 use crate::detect::Language;
-use crate::finding::{Finding, QuantumRisk};
+use crate::finding::{Finding, NistStatus};
 use crate::i18n::Lang;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -47,7 +47,7 @@ pub struct Summary {
     pub findings: usize,
     /// Uses of algorithms that are not in the knowledge base.
     pub unassessed: usize,
-    pub by_risk: BTreeMap<String, usize>,
+    pub by_nist_status: BTreeMap<String, usize>,
     pub by_urgency: BTreeMap<String, usize>,
     pub by_algorithm: BTreeMap<String, usize>,
     /// Share of detected files per language, in percent.
@@ -66,15 +66,15 @@ impl Report<'_> {
             files: self.files.len(),
             findings: self.assessments.len(),
             unassessed: self.unassessed.len(),
-            by_risk: BTreeMap::new(),
+            by_nist_status: BTreeMap::new(),
             by_urgency: BTreeMap::new(),
             by_algorithm: BTreeMap::new(),
             languages: BTreeMap::new(),
         };
         for assessment in &self.assessments {
             *summary
-                .by_risk
-                .entry(risk_name(assessment.risk).into())
+                .by_nist_status
+                .entry(nist_status_name(assessment.nist_status).into())
                 .or_default() += 1;
             *summary
                 .by_urgency
@@ -132,11 +132,13 @@ pub fn render(report: &Report, format: Format) -> String {
     }
 }
 
-pub(crate) fn risk_name(risk: QuantumRisk) -> &'static str {
-    match risk {
-        QuantumRisk::Broken => "broken",
-        QuantumRisk::Weakened => "weakened",
-        QuantumRisk::Safe => "safe",
+pub(crate) fn nist_status_name(status: NistStatus) -> &'static str {
+    match status {
+        NistStatus::Acceptable => "acceptable",
+        NistStatus::Deprecated => "deprecated",
+        NistStatus::LegacyUse => "legacy_use",
+        NistStatus::Disallowed => "disallowed",
+        NistStatus::NotApproved => "not_approved",
     }
 }
 
@@ -182,9 +184,10 @@ pub(crate) fn implementations(assessment: &Assessment) -> Vec<&str> {
 #[doc(hidden)]
 pub mod fixtures {
     use super::*;
-    use crate::assess::assess_all;
+    use crate::assess::assess_with;
     use crate::finding::{Confidence, Finding, Purpose};
     use crate::knowledge::KnowledgeBase;
+    use crate::mosca::Mosca;
 
     pub fn files() -> Vec<(PathBuf, Language)> {
         vec![
@@ -207,15 +210,20 @@ pub mod fixtures {
             key_size,
             confidence: Confidence::High,
         };
-        assess_all(
-            &[
-                finding("src/a.js", 10, "sha2-256", Purpose::Hash, None),
-                finding("src/a.js", 3, "ecdsa", Purpose::Signature, Some(256)),
-                finding("src/b.ts", 7, "ecdh", Purpose::KeyExchange, Some(256)),
-            ],
-            KnowledgeBase::embedded(),
-            Lang::En,
-        )
+        // Signatures that must stay trusted for ten years keep ECDSA high
+        // whatever today's date, so the order of the fixture never changes.
+        let mosca = Mosca {
+            authenticity_years: 10,
+            ..Mosca::default()
+        };
+        [
+            finding("src/a.js", 10, "sha2-256", Purpose::Hash, None),
+            finding("src/a.js", 3, "ecdsa", Purpose::Signature, Some(256)),
+            finding("src/b.ts", 7, "ecdh", Purpose::KeyExchange, Some(256)),
+        ]
+        .iter()
+        .filter_map(|finding| assess_with(finding, KnowledgeBase::embedded(), Lang::En, &mosca))
+        .collect()
     }
 
     pub fn report(files: &[(PathBuf, Language)]) -> Report<'_> {
@@ -236,15 +244,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn summary_counts_risk_urgency_algorithm_and_language_share() {
+    fn summary_counts_nist_status_urgency_algorithm_and_language_share() {
         let files = fixtures::files();
         let summary = fixtures::report(&files).summary();
         assert_eq!(summary.files, 4);
         assert_eq!(summary.findings, 3);
-        assert_eq!(summary.by_risk["broken"], 2);
-        assert_eq!(summary.by_risk["safe"], 1);
-        assert_eq!(summary.by_urgency["high"], 1);
-        assert_eq!(summary.by_urgency["medium"], 1);
+        assert_eq!(summary.by_nist_status["acceptable"], 3);
+        assert_eq!(summary.by_urgency["high"], 2);
+        assert_eq!(summary.by_urgency["none"], 1);
         assert_eq!(summary.by_algorithm["ecdh"], 1);
         assert_eq!(summary.languages["JS/TS"].files, 2);
         assert_eq!(summary.languages["JS/TS"].percent, 50.0);
@@ -260,6 +267,6 @@ mod tests {
             .iter()
             .map(|a| (a.finding.algorithm.as_str(), a.finding.line))
             .collect();
-        assert_eq!(order, [("ecdh", 7), ("ecdsa", 3), ("sha2-256", 10)]);
+        assert_eq!(order, [("ecdsa", 3), ("ecdh", 7), ("sha2-256", 10)]);
     }
 }

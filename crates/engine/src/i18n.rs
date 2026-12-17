@@ -5,7 +5,7 @@
 //! message that is missing in a language does not compile.
 
 use crate::assess::Urgency;
-use crate::finding::{Confidence, Purpose, QuantumRisk};
+use crate::finding::{Confidence, NistStatus, Purpose};
 use crate::knowledge::Attack;
 use std::fmt::Display;
 
@@ -103,25 +103,27 @@ impl Lang {
         }
     }
 
-    pub fn risk(self, risk: QuantumRisk) -> &'static str {
+    pub fn nist_status(self, status: NistStatus) -> &'static str {
         let t = self.t();
-        match risk {
-            QuantumRisk::Broken => t.risk_broken,
-            QuantumRisk::Weakened => t.risk_weakened,
-            QuantumRisk::Safe => t.risk_safe,
+        match status {
+            NistStatus::Acceptable => t.status_acceptable,
+            NistStatus::Deprecated => t.status_deprecated,
+            NistStatus::LegacyUse => t.status_legacy_use,
+            NistStatus::Disallowed => t.status_disallowed,
+            NistStatus::NotApproved => t.status_not_approved,
         }
     }
 
-    /// Translates the machine name of a risk (`broken`, `weakened`, `safe`);
-    /// anything else is returned as is.
-    pub fn risk_key(self, key: &str) -> String {
-        match key {
-            "broken" => self.t().risk_broken,
-            "weakened" => self.t().risk_weakened,
-            "safe" => self.t().risk_safe,
-            other => other,
-        }
-        .to_string()
+    /// Translates the machine name of a NIST status (`acceptable`,
+    /// `legacy_use`, ...); anything else is returned as is.
+    pub fn nist_status_key(self, key: &str) -> String {
+        NistStatus::ALL
+            .into_iter()
+            .find(|status| crate::report::nist_status_name(*status) == key)
+            .map_or_else(
+                || key.to_string(),
+                |status| self.nist_status(status).to_string(),
+            )
     }
 
     pub fn confidence(self, confidence: Confidence) -> &'static str {
@@ -133,20 +135,15 @@ impl Lang {
         }
     }
 
-    /// "broken by Shor's algorithm", "safe", ...
-    pub fn risk_sentence(self, risk: QuantumRisk, attack: &Attack) -> String {
+    /// "broken by Shor's algorithm", "no known quantum attack", ...
+    pub fn attack_sentence(self, attack: &Attack) -> String {
         let t = self.t();
-        let attack = match attack {
-            Attack::Shor => t.attack_shor,
-            Attack::Grover => t.attack_grover,
-            Attack::None => t.attack_none,
+        match attack {
+            Attack::Shor => fill(t.attack_broken_by, &[("attack", &t.attack_shor)]),
+            Attack::Grover => fill(t.attack_weakened_by, &[("attack", &t.attack_grover)]),
+            Attack::None => t.attack_none.to_string(),
             // The weakness predates quantum computers, so it gets its own sentence.
-            Attack::Classical => return t.risk_weak_classically.to_string(),
-        };
-        match risk {
-            QuantumRisk::Broken => fill(t.risk_broken_by, &[("attack", &attack)]),
-            QuantumRisk::Weakened => fill(t.risk_weakened_by, &[("attack", &attack)]),
-            QuantumRisk::Safe => t.risk_safe.to_string(),
+            Attack::Classical => t.attack_weak_classically.to_string(),
         }
     }
 
@@ -194,18 +191,20 @@ texts! {
     badge_medium: " MED  ", " MÉDIA";
     badge_low: " LOW  ", " BAIXA";
     badge_none: " OK   ", " OK   ";
-    risk_broken: "broken", "quebrado";
-    risk_weakened: "weakened", "enfraquecido";
-    risk_safe: "safe", "seguro";
+    status_acceptable: "acceptable", "aceitável";
+    status_deprecated: "deprecated", "depreciado";
+    status_legacy_use: "legacy use", "uso legado";
+    status_disallowed: "disallowed", "proibido";
+    status_not_approved: "not approved", "não aprovado";
     confidence_low: "Low", "Baixa";
     confidence_medium: "Medium", "Média";
     confidence_high: "High", "Alta";
     attack_shor: "Shor's algorithm", "algoritmo de Shor";
     attack_grover: "Grover's algorithm", "algoritmo de Grover";
     attack_none: "no known quantum attack", "nenhum ataque quântico conhecido";
-    risk_broken_by: "broken by {attack}", "quebrado pelo {attack}";
-    risk_weak_classically: "already weak against classical attacks", "já é fraco contra ataques clássicos";
-    risk_weakened_by: "weakened by {attack}", "enfraquecido pelo {attack}";
+    attack_broken_by: "broken by {attack}", "quebrado pelo {attack}";
+    attack_weak_classically: "already weak against classical attacks", "já é fraco contra ataques clássicos";
+    attack_weakened_by: "weakened by {attack}", "enfraquecido pelo {attack}";
 
     // --- text produced by the assessment ---
     ctx_harvest: "Traffic or data protected this way can be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later).",
@@ -248,7 +247,7 @@ texts! {
     md_files_detected: "Files detected", "Arquivos detectados";
     md_uses_found: "Cryptographic uses found", "Usos de criptografia encontrados";
     md_knowledge_base: "Knowledge base", "Base de conhecimento";
-    md_risk: "Risk", "Risco";
+    md_nist_status: "NIST status", "Status NIST";
     md_count: "Count", "Qtde";
     md_language: "Language", "Linguagem";
     md_share: "Share", "Participação";
@@ -261,7 +260,6 @@ texts! {
     md_details: "Details", "Detalhes";
     md_library: "Library", "Biblioteca";
     md_confidence: "Confidence", "Confiança";
-    md_quantum_risk: "Quantum risk", "Risco quântico";
     md_at: "at", "em";
 
     // --- terminal interface: results ---
@@ -276,6 +274,7 @@ texts! {
     nothing_selected: "Nothing selected.", "Nada selecionado.";
     label_urgency: "Urgency", "Urgência";
     label_quantum: "Quantum", "Quântico";
+    label_nist_status: "NIST status", "Status NIST";
     label_purpose: "Purpose", "Propósito";
     label_key_size: "Key size", "Tam. chave";
     label_library: "Library", "Biblioteca";
@@ -287,15 +286,13 @@ texts! {
     h_implementations: "Implementations", "Implementações";
     h_advice: "Advice", "Conselhos";
     footer_uses: "{n} use(s)", "{n} uso(s)";
-    footer_broken: "{n} broken", "{n} quebrado(s)";
-    footer_weakened: "{n} weakened", "{n} enfraquecido(s)";
-    footer_safe: "{n} safe", "{n} seguro(s)";
-    footer_filters: "hide safe: {safe} · min confidence: {confidence}",
-        "ocultar seguros: {safe} · confiança mínima: {confidence}";
+    footer_status: "{n} {status}", "{n} {status}";
+    footer_filters: "hide OK: {safe} · min confidence: {confidence}",
+        "ocultar OK: {safe} · confiança mínima: {confidence}";
     key_select: "select", "selecionar";
     key_tabs: "tabs", "abas";
     key_scroll: "scroll", "rolar";
-    key_hide_safe: "hide safe", "ocultar seguros";
+    key_hide_safe: "hide OK", "ocultar OK";
     key_confidence: "confidence", "confiança";
     key_rescan: "rescan", "reanalisar";
     key_browse: "browse", "pastas";
@@ -317,7 +314,7 @@ texts! {
     help_select: "select a finding", "selecionar um achado";
     help_first_last: "first / last finding", "primeiro / último achado";
     help_scroll: "scroll the details", "rolar os detalhes";
-    help_hide_safe: "hide or show safe uses", "ocultar ou mostrar usos seguros";
+    help_hide_safe: "hide or show uses with no urgency", "ocultar ou mostrar usos sem urgência";
     help_confidence: "cycle the minimum confidence", "alternar a confiança mínima";
     help_rescan: "scan the directory again", "analisar a pasta de novo";
     help_browse: "choose another project", "escolher outro projeto";
@@ -326,22 +323,22 @@ texts! {
     help_language: "switch the language", "trocar o idioma";
     help_close: "close this help", "fechar esta ajuda";
     help_quit: "back to the menu", "voltar ao menu";
-    legend_high: "  HIGH  key exchange or encryption that quantum computers break",
-        "  ALTA  troca de chaves ou cifragem que computadores quânticos quebram";
-    legend_medium: "  MED   signatures that quantum computers could forge",
-        "  MÉDIA assinaturas que computadores quânticos poderiam forjar";
-    legend_low: "  LOW   weakened by Grover's algorithm", "  BAIXA enfraquecido pelo algoritmo de Grover";
-    legend_none: "  OK    safe, or already post-quantum", "  OK    seguro, ou já pós-quântico";
+    legend_high: "  HIGH  disallowed, not approved, or late by Mosca's inequality",
+        "  ALTA  proibido, não aprovado, ou atrasado pela desigualdade de Mosca";
+    legend_medium: "  MED   legacy use, or close to the NIST deprecation date",
+        "  MÉDIA uso legado, ou perto da data de depreciação do NIST";
+    legend_low: "  LOW   deprecated, or with a NIST deprecation date", "  BAIXA depreciado, ou com data de depreciação do NIST";
+    legend_none: "  OK    acceptable to NIST, nothing scheduled", "  OK    aceitável pelo NIST, nada agendado";
 
     // --- terminal interface: overview ---
     ov_files: "Files", "Arquivos";
     ov_scanned: "scanned", "analisados";
-    ov_vulnerable: "Quantum-vulnerable", "Vulneráveis a quânticos";
-    ov_broken_by_shor: "broken by Shor", "quebrados por Shor";
-    ov_weakened: "Weakened", "Enfraquecidos";
-    ov_weakened_by_grover: "weak or weakened", "fracos ou enfraquecidos";
-    ov_safe: "Already safe", "Já seguros";
-    ov_no_migration: "no migration needed", "nada a migrar";
+    ov_not_allowed: "Not allowed", "Não permitidos";
+    ov_disallowed_or_not_approved: "disallowed or not approved", "proibidos ou não aprovados";
+    ov_phasing_out: "Phasing out", "Em desuso";
+    ov_deprecated_or_legacy: "deprecated or legacy use", "depreciados ou uso legado";
+    ov_acceptable: "Acceptable", "Aceitáveis";
+    ov_approved_by_nist: "approved by NIST", "aprovados pelo NIST";
     ov_by_urgency: "By urgency", "Por urgência";
     ov_top_algorithms: "Top algorithms", "Algoritmos mais usados";
     ov_review_first: "Review first", "Revisar primeiro";
@@ -504,17 +501,15 @@ mod tests {
             (EN.findings_title, PT_BR.findings_title),
             (EN.hidden_by_filters, PT_BR.hidden_by_filters),
             (EN.footer_uses, PT_BR.footer_uses),
-            (EN.footer_broken, PT_BR.footer_broken),
-            (EN.footer_weakened, PT_BR.footer_weakened),
-            (EN.footer_safe, PT_BR.footer_safe),
+            (EN.footer_status, PT_BR.footer_status),
             (EN.footer_filters, PT_BR.footer_filters),
             (EN.status_rescanned, PT_BR.status_rescanned),
             (EN.sched_added, PT_BR.sched_added),
             (EN.sched_ran, PT_BR.sched_ran),
             (EN.br_folders, PT_BR.br_folders),
             (EN.cannot_open, PT_BR.cannot_open),
-            (EN.risk_broken_by, PT_BR.risk_broken_by),
-            (EN.risk_weakened_by, PT_BR.risk_weakened_by),
+            (EN.attack_broken_by, PT_BR.attack_broken_by),
+            (EN.attack_weakened_by, PT_BR.attack_weakened_by),
         ];
         for (en, pt) in pairs {
             assert_eq!(placeholders(en), placeholders(pt), "{en} / {pt}");
@@ -522,25 +517,25 @@ mod tests {
     }
 
     #[test]
-    fn risk_sentences_name_the_attack() {
+    fn attack_sentences_name_the_attack() {
         assert_eq!(
-            Lang::En.risk_sentence(QuantumRisk::Broken, &Attack::Shor),
+            Lang::En.attack_sentence(&Attack::Shor),
             "broken by Shor's algorithm"
         );
         assert_eq!(
-            Lang::PtBr.risk_sentence(QuantumRisk::Weakened, &Attack::Grover),
+            Lang::PtBr.attack_sentence(&Attack::Grover),
             "enfraquecido pelo algoritmo de Grover"
         );
         assert_eq!(
-            Lang::PtBr.risk_sentence(QuantumRisk::Safe, &Attack::None),
-            "seguro"
+            Lang::PtBr.attack_sentence(&Attack::None),
+            "nenhum ataque quântico conhecido"
         );
     }
 
     #[test]
-    fn machine_risk_names_are_translated() {
-        assert_eq!(Lang::PtBr.risk_key("broken"), "quebrado");
-        assert_eq!(Lang::En.risk_key("weakened"), "weakened");
-        assert_eq!(Lang::PtBr.risk_key("other"), "other");
+    fn machine_nist_status_names_are_translated() {
+        assert_eq!(Lang::PtBr.nist_status_key("legacy_use"), "uso legado");
+        assert_eq!(Lang::En.nist_status_key("not_approved"), "not approved");
+        assert_eq!(Lang::PtBr.nist_status_key("other"), "other");
     }
 }

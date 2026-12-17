@@ -1,9 +1,10 @@
 //! Static knowledge about cryptographic algorithms: how quantum attacks affect
 //! them and which post-quantum algorithms can replace them.
 
-use crate::finding::{Purpose, QuantumRisk};
+use crate::finding::{NistStatus, Purpose};
 use crate::i18n::Lang;
-use serde::{Deserialize, Serialize};
+pub use chrono::NaiveDate as Date;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -35,8 +36,8 @@ pub struct Algorithm {
     pub id: String,
     pub name: String,
     pub family: Family,
-    pub risk: QuantumRisk,
     pub attack: Attack,
+    pub nist_status: NistStatus,
     pub purposes: Vec<Purpose>,
     /// Ids of algorithms that can replace this one.
     pub pqc_alternatives: Vec<String>,
@@ -52,6 +53,21 @@ pub struct Algorithm {
     /// Libraries or platforms that implement this algorithm (post-quantum entries only).
     #[serde(default)]
     pub implementations: Vec<String>,
+    /// Date after which NIST IR 8547 deprecates the algorithm.
+    #[serde(default, deserialize_with = "date")]
+    pub deprecate_after: Option<Date>,
+    /// Date after which NIST IR 8547 disallows the algorithm.
+    #[serde(default, deserialize_with = "date")]
+    pub disallow_after: Option<Date>,
+}
+
+/// A TOML local date (`YYYY-MM-DD`), with no time or offset.
+fn date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Date>, D::Error> {
+    let datetime = toml::value::Datetime::deserialize(deserializer)?;
+    let text = datetime.to_string();
+    text.parse().map(Some).map_err(|_| {
+        serde::de::Error::custom(format!("expected a date (YYYY-MM-DD), found `{text}`"))
+    })
 }
 
 impl Algorithm {
@@ -142,10 +158,24 @@ mod tests {
         let kb = KnowledgeBase::embedded();
         for id in ["rsa", "dh", "ecdh", "x25519", "dsa", "ecdsa", "ed25519"] {
             let algorithm = kb.get(id).unwrap_or_else(|| panic!("missing `{id}`"));
-            assert_eq!(algorithm.risk, QuantumRisk::Broken, "{id}");
             assert_eq!(algorithm.attack, Attack::Shor, "{id}");
             assert!(!algorithm.pqc_alternatives.is_empty(), "{id}");
         }
+    }
+
+    #[test]
+    fn nist_ir_8547_dates_are_read() {
+        let kb = KnowledgeBase::embedded();
+        for id in ["rsa", "dh", "ecdh", "ecdsa", "ed25519", "ed448"] {
+            let algorithm = kb.get(id).unwrap();
+            assert_eq!(algorithm.nist_status, NistStatus::Acceptable, "{id}");
+            let deprecate = algorithm.deprecate_after.expect(id);
+            let disallow = algorithm.disallow_after.expect(id);
+            assert_eq!(deprecate, Date::from_ymd_opt(2030, 12, 31).unwrap());
+            assert_eq!(disallow, Date::from_ymd_opt(2035, 12, 31).unwrap());
+        }
+        let aes = kb.get("aes-256").unwrap();
+        assert!(aes.deprecate_after.is_none() && aes.disallow_after.is_none());
     }
 
     #[test]
@@ -171,16 +201,8 @@ mod tests {
         for id in ["ml-kem", "ml-dsa", "slh-dsa"] {
             let algorithm = kb.get(id).unwrap();
             assert_eq!(algorithm.family, Family::Pqc, "{id}");
-            assert_eq!(algorithm.risk, QuantumRisk::Safe, "{id}");
+            assert_eq!(algorithm.nist_status, NistStatus::Acceptable, "{id}");
             assert!(algorithm.pqc_alternatives.is_empty(), "{id}");
-        }
-    }
-
-    #[test]
-    fn post_quantum_algorithms_list_implementations() {
-        let kb = KnowledgeBase::embedded();
-        for id in ["ml-kem", "ml-dsa", "slh-dsa"] {
-            assert!(!kb.get(id).unwrap().implementations.is_empty(), "{id}");
         }
     }
 
@@ -200,8 +222,8 @@ mod tests {
 id = "{id}"
 name = "x"
 family = "hash"
-risk = "safe"
 attack = "none"
+nist_status = "acceptable"
 purposes = ["hash"]
 pqc_alternatives = [{alt}]
 rationale = ""

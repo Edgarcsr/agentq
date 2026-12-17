@@ -194,11 +194,17 @@ fn sample_shop_covers_every_urgency_level() {
     assert_eq!(report["manifests"].as_array().unwrap().len(), 1);
     let urgency = &report["summary"]["by_urgency"];
     // The RSA that node-forge declares in package.json is medium, not high: a
-    // dependency says what the code could do, not what it does.
-    assert_eq!(urgency["high"], 4);
-    assert_eq!(urgency["medium"], 8);
-    assert_eq!(urgency["low"], 6);
-    assert_eq!(urgency["none"], 9);
+    // dependency says what the code could do, not what it does. Signatures
+    // are medium while x + y = 3 + 5 is within the years left until the 2035
+    // disallowance, and become high as it draws near.
+    let (high, medium) = (
+        urgency["high"].as_u64().unwrap(),
+        urgency["medium"].as_u64().unwrap(),
+    );
+    assert!(high >= 6);
+    assert_eq!(high + medium, 14);
+    assert_eq!(urgency["low"], 2);
+    assert_eq!(urgency["none"], 11);
 }
 
 #[test]
@@ -320,31 +326,50 @@ fn an_unknown_language_is_rejected() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown language"));
 }
 
-fn urgencies_of(report: &Value, purpose: &str) -> Vec<String> {
+fn exchanges_of(report: &Value) -> Vec<(i64, String)> {
     report["findings"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|assessment| assessment["finding"]["purpose"] == purpose)
-        .filter(|assessment| assessment["risk"] == "broken")
-        .map(|assessment| assessment["urgency"].as_str().unwrap().to_string())
+        .filter(|assessment| assessment["finding"]["purpose"] == "key_exchange")
+        // Algorithms with a NIST IR 8547 disallowance, where Mosca's inequality applies.
+        .filter_map(|assessment| {
+            let margin = assessment["margin_years"].as_i64()?;
+            Some((margin, assessment["urgency"].as_str().unwrap().to_string()))
+        })
         .collect()
 }
 
 #[test]
 fn the_mosca_years_on_the_command_line_decide_the_urgency() {
-    let default = json_report("node_crypto", &[]);
-    let exchanges = urgencies_of(&default, "key_exchange");
-    assert!(!exchanges.is_empty());
-    assert!(exchanges.iter().all(|urgency| urgency == "high"));
+    let default = exchanges_of(&json_report("node_crypto", &[]));
+    assert!(!default.is_empty());
+    assert!(default.iter().all(|(_, urgency)| urgency == "high"));
 
-    // Data that only needs to last two years leaves a margin of -2: medium.
-    let short_lived = json_report("node_crypto", &["--confidentiality-years", "2"]);
-    let exchanges = urgencies_of(&short_lived, "key_exchange");
-    assert!(exchanges.iter().all(|urgency| urgency == "medium"));
+    // Data that need not stay secret, migrated in two years: the margin is
+    // x + y = 10 + 5 - (0 + 2) = 13 years smaller, and the urgency follows it
+    // (late is high, short by less than the 3-year window is medium, else low).
+    let short_lived = exchanges_of(&json_report(
+        "node_crypto",
+        &["--confidentiality-years", "0", "--migration-years", "2"],
+    ));
+    assert_eq!(short_lived.len(), default.len());
+    for ((default_margin, _), (margin, urgency)) in default.iter().zip(&short_lived) {
+        assert_eq!(*margin, default_margin - 13);
+        let expected = match margin {
+            m if *m > 0 => "high",
+            m if *m > -3 => "medium",
+            _ => "low",
+        };
+        assert_eq!(urgency, expected);
+    }
 
-    // A quantum computer far enough away leaves even key exchange at low.
-    let distant = json_report("node_crypto", &["--quantum-years", "40"]);
-    let exchanges = urgencies_of(&distant, "key_exchange");
-    assert!(exchanges.iter().all(|urgency| urgency == "low"));
+    // With nothing to protect and an instant migration, the years left until
+    // the 2035 disallowance keep even key exchange from being high.
+    let relaxed = exchanges_of(&json_report(
+        "node_crypto",
+        &["--confidentiality-years", "0", "--migration-years", "0"],
+    ));
+    assert!(!relaxed.is_empty());
+    assert!(relaxed.iter().all(|(_, urgency)| urgency != "high"));
 }

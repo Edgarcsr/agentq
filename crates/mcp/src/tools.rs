@@ -1,7 +1,8 @@
 //! The tools the server offers.
 
 use engine::analysis::analyze_directory_using;
-use engine::finding::{Confidence, QuantumRisk};
+use engine::assess::Urgency;
+use engine::finding::Confidence;
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
 use engine::mosca::Mosca;
@@ -14,19 +15,18 @@ pub fn list() -> Value {
         {
             "name": "scan",
             "description": "Scan a directory for cryptography that a quantum computer can break. \
-                Returns a JSON report, most urgent first, with the quantum risk, the urgency \
-                from Mosca's inequality and post-quantum alternatives.",
+                Returns a JSON report, most urgent first, with the NIST status, the urgency \
+                from it and Mosca's inequality and post-quantum alternatives.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Directory to scan." },
                     "min_confidence": { "type": "string", "enum": ["low", "medium", "high"] },
-                    "hide_safe": { "type": "boolean", "description": "Leave out safe uses." },
+                    "hide_safe": { "type": "boolean", "description": "Leave out uses with no urgency." },
                     "lang": { "type": "string", "description": "en or pt-BR." },
                     "confidentiality_years": { "type": "integer", "minimum": 0 },
                     "authenticity_years": { "type": "integer", "minimum": 0 },
                     "migration_years": { "type": "integer", "minimum": 0 },
-                    "quantum_years": { "type": "integer", "minimum": 0 },
                 },
                 "required": ["path"],
             },
@@ -82,7 +82,6 @@ fn mosca(arguments: &Value) -> Mosca {
         ),
         authenticity_years: years(arguments, "authenticity_years", base.authenticity_years),
         migration_years: years(arguments, "migration_years", base.migration_years),
-        quantum_years: years(arguments, "quantum_years", base.quantum_years),
         ..base
     }
 }
@@ -104,7 +103,7 @@ fn scan(arguments: &Value) -> Result<String, String> {
     let mut assessments = analysis.assessments;
     assessments.retain(|assessment| assessment.finding.confidence >= min_confidence);
     if arguments["hide_safe"].as_bool().unwrap_or(false) {
-        assessments.retain(|assessment| assessment.risk != QuantumRisk::Safe);
+        assessments.retain(|assessment| assessment.urgency != Urgency::None);
     }
     let report = Report {
         root: path.to_string(),
@@ -128,10 +127,10 @@ fn explain(arguments: &Value) -> Result<String, String> {
         .get(id)
         .ok_or_else(|| format!("`{id}` is not in the knowledge base"))?;
     let mut text = format!(
-        "{} ({}): {:?} risk, {:?} attack.\n{}",
+        "{} ({}): {:?} NIST status, {:?} attack.\n{}",
         algorithm.name,
         algorithm.id,
-        algorithm.risk,
+        algorithm.nist_status,
         algorithm.attack,
         algorithm.rationale(lang),
     );

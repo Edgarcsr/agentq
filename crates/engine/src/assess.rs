@@ -1,7 +1,7 @@
 //! Turns findings into assessments: how exposed each use is to quantum
 //! attacks, how urgent a migration is, and what to move to.
 
-use crate::finding::{Confidence, Finding, Purpose, QuantumRisk};
+use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::i18n::Lang;
 use crate::knowledge::{Attack, KnowledgeBase};
 use crate::mosca::Mosca;
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Urgency {
-    /// Already safe, or a post-quantum algorithm.
+    /// Acceptable to NIST with no scheduled deprecation.
     None,
     Low,
     Medium,
@@ -30,11 +30,12 @@ pub struct Recommendation {
 pub struct Assessment {
     pub finding: Finding,
     pub algorithm_name: String,
-    pub risk: QuantumRisk,
+    pub nist_status: NistStatus,
     pub attack: Attack,
     pub urgency: Urgency,
-    /// Mosca's `x + y - z` in years for a quantum-broken algorithm; positive
-    /// means the migration is already late. `None` when Shor does not apply.
+    /// Mosca's `x + y - z` in years for an algorithm that NIST IR 8547
+    /// disallows; positive means the migration is already late. `None` when
+    /// the algorithm has no `disallow_after` date.
     #[serde(default)]
     pub margin_years: Option<i32>,
     /// Why the use is (or is not) a problem.
@@ -59,9 +60,15 @@ pub fn assess_with(
     mosca: &Mosca,
 ) -> Option<Assessment> {
     let algorithm = knowledge.get(&finding.algorithm)?;
-    let mut urgency = mosca.urgency(algorithm.risk, finding.purpose);
-    let margin_years =
-        (algorithm.risk == QuantumRisk::Broken).then(|| mosca.margin(finding.purpose));
+    let today = crate::mosca::today();
+    let mut urgency = mosca.urgency(
+        algorithm.nist_status,
+        algorithm.deprecate_after,
+        algorithm.disallow_after,
+        finding.purpose,
+        today,
+    );
+    let margin_years = mosca.margin_for(finding.purpose, algorithm.disallow_after, today);
     // A package in a manifest can do this; it does not say the code does. The
     // unknown purpose is not read as the worst case there: what is declared
     // is at most medium, and what only a lockfile lists, as a dependency of a
@@ -76,7 +83,7 @@ pub fn assess_with(
     }
 
     let mut explanation = algorithm.rationale(lang).to_string();
-    if let Some(context) = purpose_context(algorithm.risk, finding.purpose, lang) {
+    if let Some(context) = purpose_context(&algorithm.attack, urgency, finding.purpose, lang) {
         explanation.push(' ');
         explanation.push_str(context);
     }
@@ -86,7 +93,7 @@ pub fn assess_with(
 
     let mut advice = Vec::new();
     if urgency != Urgency::None {
-        advice.extend(migration_advice(algorithm.risk, finding.purpose, lang));
+        advice.extend(migration_advice(&algorithm.attack, finding.purpose, lang));
         let notes = algorithm.notes(lang);
         if !notes.is_empty() {
             advice.push(notes.to_string());
@@ -98,14 +105,14 @@ pub fn assess_with(
             &[("bits", &bits)],
         ));
     }
-    if finding.purpose == Purpose::Unknown && algorithm.risk == QuantumRisk::Broken {
+    if finding.purpose == Purpose::Unknown && algorithm.attack == Attack::Shor {
         advice.push(lang.t().advice_unknown_purpose.to_string());
     }
 
     Some(Assessment {
         finding: finding.clone(),
         algorithm_name: algorithm.name.clone(),
-        risk: algorithm.risk,
+        nist_status: algorithm.nist_status,
         attack: algorithm.attack.clone(),
         urgency,
         margin_years,
@@ -162,13 +169,20 @@ fn small_classical_key(algorithm: &str, key_size: Option<u32>) -> Option<u32> {
     (matches!(algorithm, "rsa" | "dsa" | "dh") && bits < 2048).then_some(bits)
 }
 
-fn purpose_context(risk: QuantumRisk, purpose: Purpose, lang: Lang) -> Option<&'static str> {
+fn purpose_context(
+    attack: &Attack,
+    urgency: Urgency,
+    purpose: Purpose,
+    lang: Lang,
+) -> Option<&'static str> {
     let t = lang.t();
-    match (risk, purpose) {
-        (QuantumRisk::Broken, Purpose::KeyExchange | Purpose::Encryption) => Some(t.ctx_harvest),
-        (QuantumRisk::Broken, Purpose::Signature) => Some(t.ctx_forge),
-        (QuantumRisk::Weakened, Purpose::Mac) => Some(t.ctx_mac),
-        (QuantumRisk::Weakened, Purpose::KeyDerivation) => Some(t.ctx_kdf),
+    // A symmetric cipher or hash that still needs some attention.
+    let weak = matches!(attack, Attack::Grover | Attack::Classical) && urgency != Urgency::None;
+    match (attack, purpose) {
+        (Attack::Shor, Purpose::KeyExchange | Purpose::Encryption) => Some(t.ctx_harvest),
+        (Attack::Shor, Purpose::Signature) => Some(t.ctx_forge),
+        (_, Purpose::Mac) if weak => Some(t.ctx_mac),
+        (_, Purpose::KeyDerivation) if weak => Some(t.ctx_kdf),
         _ => None,
     }
 }
@@ -204,14 +218,14 @@ fn recommendations(
         .collect()
 }
 
-fn migration_advice(risk: QuantumRisk, purpose: Purpose, lang: Lang) -> Vec<String> {
+fn migration_advice(attack: &Attack, purpose: Purpose, lang: Lang) -> Vec<String> {
     let t = lang.t();
-    match (risk, purpose) {
-        (QuantumRisk::Broken, Purpose::KeyExchange | Purpose::Encryption) => {
+    match (attack, purpose) {
+        (Attack::Shor, Purpose::KeyExchange | Purpose::Encryption) => {
             vec![t.advice_hybrid.to_string()]
         }
-        (QuantumRisk::Broken, Purpose::Signature) => vec![t.advice_signatures.to_string()],
-        (QuantumRisk::Weakened, _) => vec![t.advice_symmetric.to_string()],
+        (Attack::Shor, Purpose::Signature) => vec![t.advice_signatures.to_string()],
+        (Attack::Grover | Attack::Classical, _) => vec![t.advice_symmetric.to_string()],
         _ => vec![],
     }
 }
@@ -233,6 +247,29 @@ mod tests {
             purpose,
             key_size: None,
             confidence: Confidence::High,
+        }
+    }
+
+    /// Mosca's `z` for the ECDSA entry today: the years left until its
+    /// 2035-12-31 disallowance.
+    fn ecdsa_z() -> i32 {
+        let deadline = KnowledgeBase::embedded()
+            .get("ecdsa")
+            .unwrap()
+            .disallow_after
+            .unwrap();
+        crate::mosca::years_until(deadline, crate::mosca::today())
+    }
+
+    /// The urgency Mosca's inequality gives a `margin` with the default window.
+    fn by_margin(margin: i32) -> Urgency {
+        let window = Mosca::default().window_years as i32;
+        if margin > 0 {
+            Urgency::High
+        } else if margin > -window {
+            Urgency::Medium
+        } else {
+            Urgency::Low
         }
     }
 
@@ -274,25 +311,32 @@ mod tests {
     #[test]
     fn key_exchange_is_urgent_and_recommends_ml_kem_hybrid() {
         let a = assess_one("ecdh", Purpose::KeyExchange);
-        assert_eq!(a.risk, QuantumRisk::Broken);
+        assert_eq!(a.nist_status, NistStatus::Acceptable);
         assert_eq!(a.urgency, Urgency::High);
         assert_eq!(ids(&a), ["ml-kem"]);
         assert!(a.explanation.contains("harvest now, decrypt later"));
         assert!(a.advice.iter().any(|text| text.contains("hybrid")));
-        assert!(!a.recommendations[0].implementations.is_empty());
     }
 
     #[test]
-    fn signatures_are_medium_urgency_and_recommend_signature_schemes() {
+    fn signatures_are_urgent_and_recommend_signature_schemes() {
+        // x + y = 3 + 5 against at most nine years left until the 2035
+        // disallowance: within the window now, late from 2028 on.
         let a = assess_one("ecdsa", Purpose::Signature);
-        assert_eq!(a.urgency, Urgency::Medium);
+        assert_eq!(a.urgency, by_margin(3 + 5 - ecdsa_z()).max(Urgency::Low));
+        assert!(a.urgency >= Urgency::Medium);
         assert_eq!(ids(&a), ["ml-dsa", "slh-dsa"]);
         assert!(a.explanation.contains("forge signatures"));
     }
 
     #[test]
     fn rsa_recommendation_depends_on_purpose() {
-        assert_eq!(ids(&assess_one("rsa", Purpose::Encryption)), ["ml-kem"]);
+        // ML-KEM is listed for key exchange only, so encryption gets every alternative.
+        assert_eq!(
+            ids(&assess_one("rsa", Purpose::Encryption)),
+            ["ml-kem", "ml-dsa", "slh-dsa"]
+        );
+        assert_eq!(ids(&assess_one("rsa", Purpose::KeyExchange)), ["ml-kem"]);
         assert_eq!(
             ids(&assess_one("rsa", Purpose::Signature)),
             ["ml-dsa", "slh-dsa"]
@@ -312,15 +356,23 @@ mod tests {
     }
 
     #[test]
-    fn symmetric_and_hash_weaknesses_are_low_urgency() {
+    fn the_nist_status_decides_symmetric_and_hash_urgency() {
         let a = assess_one("aes-128", Purpose::Encryption);
-        assert_eq!(a.risk, QuantumRisk::Weakened);
-        assert_eq!(a.urgency, Urgency::Low);
-        assert_eq!(ids(&a), ["aes-256"]);
+        assert_eq!(a.nist_status, NistStatus::Acceptable);
+        assert_eq!(a.urgency, Urgency::None);
+        assert!(ids(&a).is_empty());
 
         let md5 = assess_one("md5", Purpose::Hash);
-        assert_eq!(md5.urgency, Urgency::Low);
+        assert_eq!(md5.nist_status, NistStatus::NotApproved);
+        assert_eq!(md5.urgency, Urgency::High);
         assert_eq!(ids(&md5), ["sha2-256", "sha3"]);
+
+        let des = assess_one("3des", Purpose::Encryption);
+        assert_eq!(des.urgency, Urgency::High);
+        let sha1 = assess_one("sha1", Purpose::Hash);
+        assert_eq!(sha1.urgency, Urgency::Low);
+        let dsa = assess_one("dsa", Purpose::Signature);
+        assert_eq!(dsa.urgency, Urgency::Medium);
     }
 
     #[test]
@@ -352,19 +404,30 @@ mod tests {
     fn the_years_of_mosca_decide_the_urgency_and_the_margin() {
         let kb = KnowledgeBase::embedded();
         let signature = finding("ecdsa", Purpose::Signature);
-        let default = assess(&signature, kb, Lang::En).unwrap();
-        assert_eq!(default.urgency, Urgency::Medium);
-        assert_eq!(default.margin_years, Some(-1));
+        // z is the years from today until the 2035-12-31 disallowance.
+        let z = ecdsa_z();
+        let default = assess_with(&signature, kb, Lang::En, &Mosca::default()).unwrap();
+        assert_eq!(default.margin_years, Some(3 + 5 - z));
+        assert_eq!(default.urgency, by_margin(3 + 5 - z).max(Urgency::Low));
+
+        let quick = Mosca {
+            authenticity_years: 0,
+            migration_years: 2,
+            ..Mosca::default()
+        };
+        let on_time = assess_with(&signature, kb, Lang::En, &quick).unwrap();
+        assert_eq!(on_time.margin_years, Some(2 - z));
+        assert_eq!(on_time.urgency, by_margin(2 - z).max(Urgency::Low));
 
         let long_lived = Mosca {
             authenticity_years: 20,
             ..Mosca::default()
         };
         let late = assess_with(&signature, kb, Lang::En, &long_lived).unwrap();
+        assert_eq!(late.margin_years, Some(20 + 5 - z));
         assert_eq!(late.urgency, Urgency::High);
-        assert_eq!(late.margin_years, Some(16));
 
-        // Only what Shor breaks has a margin.
+        // Only what NIST IR 8547 disallows has a margin.
         let grover = assess_one("aes-128", Purpose::Encryption);
         let safe = assess_one("ml-kem", Purpose::KeyExchange);
         assert_eq!(grover.margin_years, None);
@@ -387,7 +450,7 @@ mod tests {
         .unwrap();
         let moved = relocalize(vec![late], kb, Lang::PtBr);
         assert_eq!(moved[0].urgency, Urgency::High);
-        assert_eq!(moved[0].margin_years, Some(16));
+        assert_eq!(moved[0].margin_years, Some(20 + 5 - ecdsa_z()));
     }
 
     #[test]

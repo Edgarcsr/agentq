@@ -7,7 +7,7 @@
 use crate::config::Settings;
 use engine::analysis::Analysis;
 use engine::assess::Urgency;
-use engine::finding::QuantumRisk;
+use engine::finding::NistStatus;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,14 +20,17 @@ pub const MAX_RECENTS: usize = 20;
 #[serde(default)]
 pub struct Summary {
     pub files: usize,
-    pub broken: usize,
-    pub weakened: usize,
-    pub safe: usize,
+    /// Findings by NIST status.
+    pub acceptable: usize,
+    pub deprecated: usize,
+    pub legacy_use: usize,
+    pub disallowed: usize,
+    pub not_approved: usize,
     /// Findings that should be migrated first (high urgency).
     pub urgent: usize,
     pub medium: usize,
     pub low: usize,
-    /// Already safe, nothing to migrate.
+    /// Acceptable with nothing scheduled, nothing to migrate.
     pub none: usize,
 }
 
@@ -36,11 +39,11 @@ pub struct Summary {
 pub enum Health {
     /// Never scanned.
     Unknown,
-    /// Scanned, and nothing is broken by quantum attacks.
+    /// Scanned, and nothing needs migrating.
     Clean,
-    /// Scanned; some cryptography is weakened but nothing is broken.
+    /// Scanned; some findings have medium or low urgency, none high.
     Warning,
-    /// Scanned; some cryptography is broken by quantum attacks.
+    /// Scanned; some findings have high urgency.
     AtRisk,
 }
 
@@ -51,10 +54,12 @@ impl Summary {
             ..Summary::default()
         };
         for assessment in &analysis.assessments {
-            match assessment.risk {
-                QuantumRisk::Broken => summary.broken += 1,
-                QuantumRisk::Weakened => summary.weakened += 1,
-                QuantumRisk::Safe => summary.safe += 1,
+            match assessment.nist_status {
+                NistStatus::Acceptable => summary.acceptable += 1,
+                NistStatus::Deprecated => summary.deprecated += 1,
+                NistStatus::LegacyUse => summary.legacy_use += 1,
+                NistStatus::Disallowed => summary.disallowed += 1,
+                NistStatus::NotApproved => summary.not_approved += 1,
             }
             match assessment.urgency {
                 Urgency::High => summary.urgent += 1,
@@ -66,14 +71,25 @@ impl Summary {
         summary
     }
 
+    /// The count of each NIST status, in the order of [`NistStatus::ALL`].
+    pub fn by_nist_status(&self) -> [(NistStatus, usize); 5] {
+        [
+            (NistStatus::Acceptable, self.acceptable),
+            (NistStatus::Deprecated, self.deprecated),
+            (NistStatus::LegacyUse, self.legacy_use),
+            (NistStatus::Disallowed, self.disallowed),
+            (NistStatus::NotApproved, self.not_approved),
+        ]
+    }
+
     pub fn total(&self) -> usize {
-        self.broken + self.weakened + self.safe
+        self.acceptable + self.deprecated + self.legacy_use + self.disallowed + self.not_approved
     }
 
     pub fn health(&self) -> Health {
-        if self.broken > 0 {
+        if self.urgent > 0 {
             Health::AtRisk
-        } else if self.weakened > 0 {
+        } else if self.medium + self.low > 0 {
             Health::Warning
         } else {
             Health::Clean
@@ -245,18 +261,23 @@ impl Recents {
 mod tests {
     use super::*;
 
-    fn summary(broken: usize, weakened: usize) -> Summary {
+    fn summary(urgent: usize, low: usize) -> Summary {
         Summary {
-            broken,
-            weakened,
+            urgent,
+            low,
             ..Summary::default()
         }
     }
 
     #[test]
-    fn health_follows_the_worst_finding() {
+    fn health_follows_the_most_urgent_finding() {
         assert_eq!(summary(0, 0).health(), Health::Clean);
         assert_eq!(summary(0, 2).health(), Health::Warning);
+        let medium = Summary {
+            medium: 1,
+            ..Summary::default()
+        };
+        assert_eq!(medium.health(), Health::Warning);
         assert_eq!(summary(1, 2).health(), Health::AtRisk);
     }
 

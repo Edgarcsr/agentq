@@ -48,9 +48,10 @@ mod tests {
         assert_eq!(json["root"], "project");
         assert_eq!(json["language"], "en");
         assert_eq!(json["summary"]["findings"], 3);
-        assert_eq!(json["findings"][0]["finding"]["algorithm"], "ecdh");
+        assert_eq!(json["findings"][0]["finding"]["algorithm"], "ecdsa");
         assert_eq!(json["findings"][0]["urgency"], "high");
-        assert_eq!(json["findings"][0]["finding"]["purpose"], "key_exchange");
-        assert_eq!(json["findings"][0]["recommendations"][0]["id"], "ml-kem");
+        assert_eq!(json["findings"][0]["nist_status"], "acceptable");
+        assert_eq!(json["findings"][0]["finding"]["purpose"], "signature");
+        assert_eq!(json["findings"][0]["recommendations"][0]["id"], "ml-dsa");
     }
 }

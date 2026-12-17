@@ -15,11 +15,6 @@ pub struct Ui {
     pub done: &'static str,
     pub scanning: &'static str,
 
-    pub broken: &'static str,
-    pub weakened: &'static str,
-    pub safe: &'static str,
-    pub broken_by_quantum: &'static str,
-
     pub why_it_matters: &'static str,
     pub alternatives: &'static str,
     pub advice: &'static str,
@@ -106,11 +101,6 @@ static EN: Ui = Ui {
     done: "Done",
     scanning: "Scanning",
 
-    broken: "Broken",
-    weakened: "Weakened",
-    safe: "Safe",
-    broken_by_quantum: "broken by quantum",
-
     why_it_matters: "Why it matters",
     alternatives: "Alternatives",
     advice: "Advice",
@@ -196,11 +186,6 @@ static PT: Ui = Ui {
     running: "Em execução",
     done: "Concluído",
     scanning: "Escaneando",
-
-    broken: "Quebrado",
-    weakened: "Enfraquecido",
-    safe: "Seguro",
-    broken_by_quantum: "quebrado por quântico",
 
     why_it_matters: "Por que importa",
     alternatives: "Alternativas",
@@ -461,34 +446,36 @@ impl Ui {
         }
     }
 
-    pub fn verdict_broken(&self, n: usize) -> String {
+    pub fn verdict_not_allowed(&self, n: usize) -> String {
         match (self.pt(), n) {
-            (false, 1) => "1 use is broken by quantum computers.".into(),
-            (false, n) => format!("{n} uses are broken by quantum computers."),
-            (true, 1) => "1 uso é quebrado por computadores quânticos.".into(),
-            (true, n) => format!("{n} usos são quebrados por computadores quânticos."),
+            (false, 1) => "1 use is disallowed or not approved by NIST.".into(),
+            (false, n) => format!("{n} uses are disallowed or not approved by NIST."),
+            (true, 1) => "1 uso é proibido ou não aprovado pelo NIST.".into(),
+            (true, n) => format!("{n} usos são proibidos ou não aprovados pelo NIST."),
         }
     }
 
-    pub fn verdict_weakened(&self, n: usize) -> String {
+    pub fn verdict_phasing_out(&self, n: usize) -> String {
         if self.pt() {
-            format!("{n} enfraquecido(s), nenhum quebrado.")
+            format!("{n} depreciado(s) ou em uso legado, nenhum proibido.")
         } else {
-            format!("{n} weakened, none broken.")
+            format!("{n} deprecated or in legacy use, none disallowed.")
         }
     }
 
-    pub fn summary_line(
-        &self,
-        weakened: usize,
-        safe: usize,
-        files: usize,
-        urgent: usize,
-    ) -> String {
+    pub fn verdict_scheduled(&self, n: usize) -> String {
+        if self.pt() {
+            format!("{n} uso(s) aceitável(is) com depreciação agendada pelo NIST.")
+        } else {
+            format!("{n} acceptable use(s) with a NIST deprecation scheduled.")
+        }
+    }
+
+    pub fn summary_line(&self, acceptable: usize, files: usize, urgent: usize) -> String {
         let tail = |en: String, pt: String| if self.pt() { pt } else { en };
         let mut line = tail(
-            format!("{weakened} weakened · {safe} safe · {files} files scanned"),
-            format!("{weakened} enfraquecidos · {safe} seguros · {files} arquivos escaneados"),
+            format!("{acceptable} acceptable · {files} files scanned"),
+            format!("{acceptable} aceitáveis · {files} arquivos escaneados"),
         );
         if urgent > 0 {
             line.push_str(&tail(

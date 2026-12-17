@@ -36,8 +36,9 @@ fn sarif_lists_what_needs_action_with_paths_relative_to_the_folder() {
     let run = &doc["runs"][0];
     let results = run["results"].as_array().unwrap();
 
-    // 27 uses, 9 of them safe and left out, plus the jsonwebtoken dependency to review.
-    assert_eq!(results.len(), 27 - 9 + 1);
+    // 27 uses, 11 of them with no urgency and left out, plus the jsonwebtoken
+    // dependency to review.
+    assert_eq!(results.len(), 27 - 11 + 1);
     assert!(results.iter().all(|r| r["properties"]["urgency"] != "none"));
     assert!(results.iter().any(|r| r["level"] == "error"));
 

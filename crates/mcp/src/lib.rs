@@ -138,7 +138,8 @@ mod tests {
         let arguments = json!({
             "path": fixture("node_crypto"),
             "hide_safe": true,
-            "quantum_years": 40,
+            "confidentiality_years": 0,
+            "migration_years": 0,
         });
         let result = call("scan", arguments);
         let report: Value = serde_json::from_str(text(&result)).unwrap();
@@ -154,10 +155,15 @@ mod tests {
     }
 
     #[test]
-    fn explain_algorithm_gives_the_risk_and_the_alternatives() {
+    fn explain_algorithm_gives_the_nist_status_and_the_alternatives() {
         let result = call("explain_algorithm", json!({ "algorithm": "ecdh" }));
         assert_eq!(result["isError"], false);
         assert!(text(&result).contains("ml-kem"), "{}", text(&result));
+        assert!(
+            text(&result).contains("Acceptable NIST status"),
+            "{}",
+            text(&result)
+        );
         let unknown = call("explain_algorithm", json!({ "algorithm": "rot13" }));
         assert_eq!(unknown["isError"], true);
     }

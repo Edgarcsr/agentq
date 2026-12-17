@@ -1,7 +1,7 @@
 use clap::{Parser, ValueEnum};
 use engine::analysis::analyze_directory_using;
 use engine::assess::Urgency;
-use engine::finding::{Confidence, QuantumRisk};
+use engine::finding::Confidence;
 use engine::i18n::Lang;
 use engine::knowledge::KnowledgeBase;
 use engine::mosca::Mosca;
@@ -30,7 +30,7 @@ struct Args {
     #[arg(long, value_enum, default_value_t = ConfidenceArg::Low)]
     min_confidence: ConfidenceArg,
 
-    /// Leave out uses that are already safe against quantum attacks.
+    /// Leave out uses with no urgency (acceptable to NIST, nothing scheduled).
     #[arg(long)]
     hide_safe: bool,
 
@@ -55,11 +55,6 @@ struct Args {
     /// Years the migration takes (Mosca's y; default 5).
     #[arg(long, value_name = "YEARS")]
     migration_years: Option<u32>,
-
-    /// Years until a quantum computer breaks the algorithm (Mosca's z;
-    /// default 9, the 2035 deadline of NIST IR 8547).
-    #[arg(long, value_name = "YEARS")]
-    quantum_years: Option<u32>,
 
     /// Language of the interface and reports: en or pt-BR (default: from the
     /// environment, else en).
@@ -86,7 +81,6 @@ impl Args {
                 .unwrap_or(base.confidentiality_years),
             authenticity_years: self.authenticity_years.unwrap_or(base.authenticity_years),
             migration_years: self.migration_years.unwrap_or(base.migration_years),
-            quantum_years: self.quantum_years.unwrap_or(base.quantum_years),
             ..base
         }
     }
@@ -195,7 +189,7 @@ fn main() -> ExitCode {
     let mut assessments = analysis.assessments;
     assessments.retain(|assessment| assessment.finding.confidence >= min_confidence);
     if args.hide_safe {
-        assessments.retain(|assessment| assessment.risk != QuantumRisk::Safe);
+        assessments.retain(|assessment| assessment.urgency != Urgency::None);
     }
 
     // Counted after the filters, so `--min-confidence` and `--hide-safe` also
