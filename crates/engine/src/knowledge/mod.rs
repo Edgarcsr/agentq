@@ -92,6 +92,17 @@ impl Algorithm {
             _ => &self.notes,
         }
     }
+
+    /// Whether this algorithm can take over `purpose` from `old`. A key
+    /// encapsulation mechanism does not encrypt data itself, but together with
+    /// a symmetric cipher it replaces public-key encryption.
+    pub fn replaces(&self, old: &Algorithm, purpose: Purpose) -> bool {
+        self.purposes.contains(&purpose)
+            || (purpose == Purpose::Encryption
+                && old.family == Family::PublicKey
+                && self.family == Family::Pqc
+                && self.purposes.contains(&Purpose::KeyExchange))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,7 +138,8 @@ impl KnowledgeBase {
     }
 
     /// Checks that ids are unique, that every alternative points to an existing
-    /// entry, and that a key has every purpose of the algorithms that use it.
+    /// entry, that the alternatives of an entry cover all its purposes, and
+    /// that a key has every purpose of the algorithms that use it.
     pub fn validate(&self) -> Result<(), String> {
         let mut seen = HashSet::new();
         for algorithm in &self.algorithms {
@@ -143,6 +155,24 @@ impl KnowledgeBase {
                         algorithm.id, alternative
                     ));
                 }
+            }
+            let alternatives: Vec<_> = algorithm
+                .pqc_alternatives
+                .iter()
+                .filter_map(|id| self.get(id))
+                .collect();
+            let uncovered = |purpose: &&Purpose| {
+                !alternatives
+                    .iter()
+                    .any(|alternative| alternative.replaces(algorithm, **purpose))
+            };
+            if !alternatives.is_empty()
+                && let Some(purpose) = algorithm.purposes.iter().find(uncovered)
+            {
+                return Err(format!(
+                    "no alternative of `{}` covers the purpose {purpose:?}",
+                    algorithm.id
+                ));
             }
             for id in &algorithm.key_for {
                 let Some(user) = self.get(id) else {
@@ -263,6 +293,56 @@ references = []
                 .validate()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_kem_replaces_public_key_encryption_but_not_a_symmetric_cipher() {
+        let kb = KnowledgeBase::embedded();
+        let get = |id| kb.get(id).unwrap();
+        assert!(get("ml-kem").replaces(get("rsa"), Purpose::Encryption));
+        assert!(get("ml-kem").replaces(get("rsa"), Purpose::KeyExchange));
+        assert!(!get("ml-kem").replaces(get("rsa"), Purpose::Signature));
+        assert!(!get("ml-kem").replaces(get("3des"), Purpose::Encryption));
+        assert!(!get("ml-dsa").replaces(get("rsa"), Purpose::Encryption));
+        assert!(get("aes-256").replaces(get("3des"), Purpose::Encryption));
+    }
+
+    #[test]
+    fn validation_rejects_a_purpose_that_no_alternative_covers() {
+        let entry = |id: &str, family: &str, purposes: &str, alternatives: &str| {
+            format!(
+                r#"[[algorithm]]
+id = "{id}"
+name = "x"
+family = "{family}"
+attack = "none"
+nist_status = "acceptable"
+purposes = [{purposes}]
+pqc_alternatives = [{alternatives}]
+rationale = ""
+notes = ""
+references = []
+"#
+            )
+        };
+        let kem = entry("kem", "pqc", "\"key_exchange\"", "");
+        let signer = entry("signer", "pqc", "\"signature\"", "");
+        let validate = |alternatives: &str| {
+            let old = entry(
+                "old",
+                "public_key",
+                "\"encryption\", \"signature\"",
+                alternatives,
+            );
+            KnowledgeBase::parse(&format!("version = \"t\"\n{kem}{signer}{old}"))
+                .unwrap()
+                .validate()
+        };
+        assert!(validate("\"kem\", \"signer\"").is_ok());
+        assert!(validate("\"signer\"").unwrap_err().contains("Encryption"));
+        assert!(validate("\"kem\"").unwrap_err().contains("Signature"));
+        // An entry that needs no replacement lists none.
+        assert!(validate("").is_ok());
     }
 
     #[test]

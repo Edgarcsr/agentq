@@ -3,7 +3,7 @@
 
 use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::i18n::Lang;
-use crate::knowledge::{Attack, KnowledgeBase};
+use crate::knowledge::{Algorithm, Attack, KnowledgeBase};
 use crate::mosca::Mosca;
 use serde::{Deserialize, Serialize};
 
@@ -89,8 +89,7 @@ pub fn assess_with(
         explanation.push_str(context);
     }
 
-    let recommendations =
-        recommendations(finding, algorithm.pqc_alternatives.as_slice(), knowledge);
+    let recommendations = recommendations(finding, algorithm, knowledge);
 
     let mut advice = Vec::new();
     if urgency != Urgency::None {
@@ -205,17 +204,18 @@ fn purpose_context(
 /// unknown, or no alternative fits it, all alternatives are listed.
 fn recommendations(
     finding: &Finding,
-    alternatives: &[String],
+    algorithm: &Algorithm,
     knowledge: &KnowledgeBase,
 ) -> Vec<Recommendation> {
-    let all: Vec<_> = alternatives
+    let all: Vec<_> = algorithm
+        .pqc_alternatives
         .iter()
         .filter_map(|id| knowledge.get(id))
         .collect();
     let fitting: Vec<_> = all
         .iter()
         .copied()
-        .filter(|alt| alt.purposes.contains(&finding.purpose))
+        .filter(|alt| alt.replaces(algorithm, finding.purpose))
         .collect();
     let chosen = if finding.purpose == Purpose::Unknown || fitting.is_empty() {
         all
@@ -346,11 +346,8 @@ mod tests {
 
     #[test]
     fn rsa_recommendation_depends_on_purpose() {
-        // ML-KEM is listed for key exchange only, so encryption gets every alternative.
-        assert_eq!(
-            ids(&assess_one("rsa", Purpose::Encryption)),
-            ["ml-kem", "ml-dsa", "slh-dsa"]
-        );
+        // ML-KEM is a KEM: with a symmetric cipher, it replaces RSA encryption.
+        assert_eq!(ids(&assess_one("rsa", Purpose::Encryption)), ["ml-kem"]);
         assert_eq!(ids(&assess_one("rsa", Purpose::KeyExchange)), ["ml-kem"]);
         assert_eq!(
             ids(&assess_one("rsa", Purpose::Signature)),
