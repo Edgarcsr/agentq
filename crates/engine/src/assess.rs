@@ -245,6 +245,7 @@ mod tests {
             library: "test".into(),
             algorithm: algorithm.into(),
             purpose,
+            purpose_confidence: purpose.stated_confidence(),
             key_size: None,
             confidence: Confidence::High,
         }

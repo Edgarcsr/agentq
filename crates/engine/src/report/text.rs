@@ -85,6 +85,20 @@ pub fn render(report: &Report) -> String {
     writeln!(out, "\n{}", t.report_findings_ranked).unwrap();
     for assessment in report.sorted_assessments() {
         let finding = &assessment.finding;
+        let mut certainty = format!(
+            "{}: {}",
+            t.confidence_label,
+            lang.confidence(finding.confidence)
+        );
+        if let Some(confidence) = finding.inferred_purpose() {
+            write!(
+                certainty,
+                ", {}: {}",
+                t.purpose_inferred_label,
+                lang.confidence(confidence)
+            )
+            .unwrap();
+        }
         writeln!(
             out,
             "\n[{}] {} ({}) {} {}",
@@ -93,12 +107,10 @@ pub fn render(report: &Report) -> String {
             lang.purpose(finding.purpose),
             key_size_label(finding.key_size),
             format_args!(
-                "{}:{}:{}  ({}: {})",
+                "{}:{}:{}  ({certainty})",
                 finding.file.display(),
                 finding.line,
-                finding.column,
-                t.confidence_label,
-                lang.confidence(finding.confidence)
+                finding.column
             )
         )
         .unwrap();
@@ -144,6 +156,30 @@ mod tests {
         assert!(text.contains("Replace with: ML-KEM (CRYSTALS-Kyber)"));
         // The urgent finding comes before the safe one.
         assert!(text.find("src/b.ts:7:5").unwrap() < text.find("src/a.js:10:5").unwrap());
+    }
+
+    #[test]
+    fn an_inferred_purpose_has_its_own_confidence() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        report.assessments = fixtures::assessments_with_inferred_purpose();
+        let text = render(&report);
+        assert!(
+            text.contains("src/a.js:3:5  (confidence: High, purpose inferred: Medium)"),
+            "{text}"
+        );
+        // The call states this one, so only the detection is rated.
+        assert!(
+            text.contains("src/b.ts:7:5  (confidence: High)\n"),
+            "{text}"
+        );
+
+        report.lang = crate::i18n::Lang::PtBr;
+        let text = render(&report);
+        assert!(
+            text.contains("(confiança: Alta, inferência do propósito: Média)"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -194,7 +230,7 @@ mod tests {
             "precisam de atenção urgente",
             "Achados (mais urgentes primeiro)",
             "[ALTA] ECDH (NIST curves) (troca de chaves) 256-bit",
-            "confiança: Alta",
+            "(confiança: Alta)",
             "Por quê:",
             "Substituir por: ML-KEM (CRYSTALS-Kyber)",
             "Nota:",

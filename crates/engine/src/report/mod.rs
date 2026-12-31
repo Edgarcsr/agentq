@@ -199,7 +199,7 @@ pub mod fixtures {
     }
 
     pub fn assessments() -> Vec<Assessment> {
-        let finding = |file: &str, line, algorithm: &str, purpose, key_size| Finding {
+        let finding = |file: &str, line, algorithm: &str, purpose: Purpose, key_size| Finding {
             file: PathBuf::from(file),
             line,
             column: 5,
@@ -207,6 +207,7 @@ pub mod fixtures {
             library: "node:crypto".into(),
             algorithm: algorithm.into(),
             purpose,
+            purpose_confidence: purpose.stated_confidence(),
             key_size,
             confidence: Confidence::High,
         };
@@ -224,6 +225,17 @@ pub mod fixtures {
         .iter()
         .filter_map(|finding| assess_with(finding, KnowledgeBase::embedded(), Lang::En, &mosca))
         .collect()
+    }
+
+    /// [`assessments`], but the purpose of the ECDSA key was inferred.
+    pub fn assessments_with_inferred_purpose() -> Vec<Assessment> {
+        let mut assessments = assessments();
+        let ecdsa = assessments
+            .iter_mut()
+            .find(|a| a.finding.algorithm == "ecdsa")
+            .expect("the fixture has an ECDSA key");
+        ecdsa.finding.purpose_confidence = Some(Confidence::Medium);
+        assessments
     }
 
     pub fn report(files: &[(PathBuf, Language)]) -> Report<'_> {

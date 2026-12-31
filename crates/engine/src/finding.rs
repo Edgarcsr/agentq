@@ -30,6 +30,12 @@ impl Purpose {
             Purpose::Unknown => "unknown",
         }
     }
+
+    /// How sure the analyzer is of a purpose that the call or the package
+    /// itself states. An unknown purpose has no confidence.
+    pub fn stated_confidence(self) -> Option<Confidence> {
+        (self != Purpose::Unknown).then_some(Confidence::High)
+    }
 }
 
 /// Approval status of an algorithm in the vocabulary of NIST SP 800-131A, as
@@ -60,14 +66,20 @@ impl NistStatus {
     ];
 }
 
-/// How sure the analyzer is that a finding is a real cryptographic use.
-/// Variants are ordered from least to most certain.
+/// How sure the analyzer is, ordered from least to most certain.
+///
+/// The variants describe a detection ([`Finding::confidence`]). A purpose has
+/// its own confidence, explained in [`Finding::purpose_confidence`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Confidence {
-    /// Heuristic match, e.g. an algorithm name in an unrecognized context.
+    /// A dependency whose cryptography the project may never run: listed under
+    /// `devDependencies` or `peerDependencies`, or found only in a lockfile (a
+    /// dependency of a dependency).
     Low,
-    /// Inferred from an imported library or a partially resolved value.
+    /// A call to a known API whose algorithm is a guess (e.g. ECDSA or ECDH for
+    /// an EC key) or is missing from the knowledge base. Also a package listed
+    /// under `dependencies` or `optionalDependencies`.
     Medium,
     /// Explicit call to a known cryptographic API.
     High,
@@ -88,9 +100,26 @@ pub struct Finding {
     /// Id of the algorithm in the knowledge base, e.g. `rsa`.
     pub algorithm: String,
     pub purpose: Purpose,
+    /// How sure the analyzer is of `purpose`: `High` when the call or the
+    /// package itself states it, `Medium` when a call that receives the key
+    /// shows it, `Low` when it is a guess from the rest of the file. `None`
+    /// when the purpose is unknown, and in scans saved before this was recorded.
+    #[serde(default)]
+    pub purpose_confidence: Option<Confidence>,
     /// Key or modulus size in bits, when it can be read from the code.
     pub key_size: Option<u32>,
+    /// How sure the analyzer is of the detection: that this is a real use of
+    /// `algorithm`. Inferring the purpose does not change it.
     pub confidence: Confidence,
+}
+
+impl Finding {
+    /// The confidence of a purpose that was inferred. `None` when the code
+    /// states the purpose, or when nothing shows it.
+    pub fn inferred_purpose(&self) -> Option<Confidence> {
+        self.purpose_confidence
+            .filter(|confidence| *confidence < Confidence::High)
+    }
 }
 
 #[cfg(test)]
@@ -107,5 +136,65 @@ mod tests {
     fn enums_serialize_as_snake_case() {
         let json = serde_json::to_string(&Purpose::KeyExchange).unwrap();
         assert_eq!(json, "\"key_exchange\"");
+    }
+
+    fn rsa(purpose: Purpose, purpose_confidence: Option<Confidence>) -> Finding {
+        Finding {
+            file: PathBuf::from("a.js"),
+            line: 1,
+            column: 1,
+            snippet: String::new(),
+            library: "node:crypto".into(),
+            algorithm: "rsa".into(),
+            purpose,
+            purpose_confidence,
+            key_size: Some(2048),
+            confidence: Confidence::High,
+        }
+    }
+
+    #[test]
+    fn a_stated_purpose_is_certain_and_an_unknown_one_has_no_confidence() {
+        assert_eq!(
+            Purpose::Signature.stated_confidence(),
+            Some(Confidence::High)
+        );
+        assert_eq!(Purpose::Unknown.stated_confidence(), None);
+    }
+
+    #[test]
+    fn only_an_uncertain_purpose_counts_as_inferred() {
+        for (purpose, confidence, inferred) in [
+            (Purpose::Unknown, None, None),
+            (Purpose::Signature, Some(Confidence::High), None),
+            (
+                Purpose::Signature,
+                Some(Confidence::Medium),
+                Some(Confidence::Medium),
+            ),
+            (
+                Purpose::Signature,
+                Some(Confidence::Low),
+                Some(Confidence::Low),
+            ),
+        ] {
+            assert_eq!(rsa(purpose, confidence).inferred_purpose(), inferred);
+        }
+    }
+
+    #[test]
+    fn json_keeps_the_two_confidences_apart() {
+        let unknown = serde_json::to_value(rsa(Purpose::Unknown, None)).unwrap();
+        assert_eq!(unknown["confidence"], "high");
+        // Present and empty, not left out.
+        assert_eq!(
+            unknown.get("purpose_confidence"),
+            Some(&serde_json::Value::Null)
+        );
+
+        let inferred =
+            serde_json::to_value(rsa(Purpose::Signature, Some(Confidence::Low))).unwrap();
+        assert_eq!(inferred["confidence"], "high");
+        assert_eq!(inferred["purpose_confidence"], "low");
     }
 }

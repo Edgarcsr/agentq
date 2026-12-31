@@ -99,12 +99,14 @@ fn hide_safe_drops_safe_findings() {
 }
 
 #[test]
-fn min_confidence_drops_inferred_findings() {
-    // The RSA key at server.js:3 has its purpose inferred, so it is Medium.
+fn min_confidence_keeps_certain_calls_whose_purpose_was_inferred() {
+    // The purpose of the RSA key at server.js:3 is inferred, the call is not.
     let report = json_report("node_crypto", &["--min-confidence", "high"]);
-    let lines: Vec<u64> = summarize(&report).iter().map(|row| row.4).collect();
-    assert!(!lines.contains(&3), "{lines:?}");
-    assert_eq!(report["summary"]["findings"], 4);
+    assert_eq!(report["summary"]["findings"], 5);
+    let key = &report["findings"][0]["finding"];
+    assert_eq!(key["line"], 3);
+    assert_eq!(key["confidence"], "high");
+    assert_eq!(key["purpose_confidence"], "medium");
 }
 
 #[test]

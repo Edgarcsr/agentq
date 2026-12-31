@@ -21,7 +21,13 @@ pub fn list() -> Value {
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Directory to scan." },
-                    "min_confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+                    "min_confidence": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"],
+                        "description": "Leave out uses whose detection is less certain than this. \
+                            An uncertain purpose (`purpose_confidence` in the report) does not \
+                            leave a use out.",
+                    },
                     "hide_safe": { "type": "boolean", "description": "Leave out uses with no urgency." },
                     "lang": { "type": "string", "description": "en or pt-BR." },
                     "confidentiality_years": { "type": "integer", "minimum": 0 },

@@ -277,21 +277,36 @@ fn render_list(frame: &mut Frame, area: Rect, app: &mut App) {
     let selected = app.selected;
     let inner_width = usize::from(panel("").inner(area).width);
     let visible = app.visible();
-    // Columns are as wide as their widest cell (capped), so rows line up.
+    // Columns are as wide as their widest cell (capped) or their title, so the
+    // rows line up with the header.
+    const BADGE: usize = 6;
+    let title_width = |title: &str| title.chars().count();
+    let urgency_width = BADGE.max(title_width(t.label_urgency));
     let name_width = visible
         .iter()
         .map(|a| a.algorithm_name.chars().count())
         .max()
         .unwrap_or(0)
-        .min(22);
+        .min(22)
+        .max(title_width(t.label_algorithm));
     let purpose_width = visible
         .iter()
         .map(|a| lang.purpose(a.finding.purpose).chars().count())
         .max()
-        .unwrap_or(0);
-    // bar (2) + badge (6) + gaps; whatever is left goes to the location.
-    let used = 2 + 6 + 1 + name_width + 2 + purpose_width + 2;
+        .unwrap_or(0)
+        .max(title_width(t.label_purpose));
+    // bar (2) + gaps; whatever is left goes to the location.
+    let used = 2 + urgency_width + 2 + name_width + 2 + purpose_width + 2;
     let location_width = inner_width.saturating_sub(used);
+    let has_location = location_width >= 12;
+    let mut header = format!(
+        "  {:<urgency_width$}  {:<name_width$}  {:<purpose_width$}",
+        t.label_urgency, t.label_algorithm, t.label_purpose
+    );
+    if has_location {
+        header.push_str("  ");
+        header.push_str(t.label_location);
+    }
     let items: Vec<ListItem> = visible
         .iter()
         .enumerate()
@@ -306,7 +321,7 @@ fn render_list(frame: &mut Frame, area: Rect, app: &mut App) {
             let mut spans = vec![
                 row_bar(on),
                 badge_for(a.urgency, lang, on),
-                Span::raw(" "),
+                Span::raw(" ".repeat(urgency_width - BADGE + 2)),
                 Span::styled(
                     format!(
                         "{:<name_width$}",
@@ -324,7 +339,7 @@ fn render_list(frame: &mut Frame, area: Rect, app: &mut App) {
                     Style::new().fg(MUTED),
                 ),
             ];
-            if location_width >= 12 {
+            if has_location {
                 let place = format!("{location}:{}", finding.line);
                 spans.push(Span::raw("  "));
                 spans.extend(super::overview::path_spans(&place, location_width));
@@ -351,16 +366,27 @@ fn render_list(frame: &mut Frame, area: Rect, app: &mut App) {
         return;
     }
 
-    let list = List::new(items)
-        .block(focused_panel(&title))
-        .highlight_symbol(selected_symbol());
+    let block = focused_panel(&title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    // With room for a single row, a finding is worth more than the header.
+    let head_height = u16::from(inner.height > 1);
+    let [head, rows] =
+        Layout::vertical([Constraint::Length(head_height), Constraint::Min(0)]).areas(inner);
+    app.areas.list = rows;
+    frame.render_widget(
+        Paragraph::new(Span::styled(header, Style::new().fg(DIM))),
+        head,
+    );
+
+    let list = List::new(items).highlight_symbol(selected_symbol());
     app.list_state.select(Some(app.selected));
-    frame.render_stateful_widget(list, area, &mut app.list_state);
+    frame.render_stateful_widget(list, rows, &mut app.list_state);
 }
 
 fn field(label: &str, value: Span<'static>) -> Line<'static> {
     Line::from(vec![
-        Span::styled(format!("{label:<11}"), Style::new().fg(MUTED)),
+        Span::styled(format!("{label:<12}"), Style::new().fg(MUTED)),
         value,
     ])
 }
@@ -421,7 +447,7 @@ fn detail_lines(a: &Assessment, root: &str, lang: Lang) -> Vec<Line<'static>> {
         ),
         field(
             t.label_purpose,
-            Span::styled(lang.purpose(finding.purpose), Style::new().fg(FG)),
+            Span::styled(lang.purpose_of(finding), Style::new().fg(FG)),
         ),
     ];
     if let Some(bits) = finding.key_size {

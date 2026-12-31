@@ -603,7 +603,7 @@ fn ec_key_purpose_and_algorithm_are_inferred() {
 }
 
 #[test]
-fn inferred_purpose_lowers_confidence() {
+fn an_inferred_purpose_has_its_own_confidence() {
     // The key is passed to the call that shows its purpose: medium.
     let linked = JavaScriptAnalyzer.analyze(
         Path::new("a.js"),
@@ -612,8 +612,9 @@ fn inferred_purpose_lowers_confidence() {
          c.publicEncrypt(publicKey, b);",
     );
     assert_eq!(linked[0].purpose, Purpose::Encryption);
-    assert_eq!(linked[0].confidence, Confidence::Medium);
-    assert_eq!(linked[1].confidence, Confidence::High);
+    assert_eq!(linked[0].purpose_confidence, Some(Confidence::Medium));
+    // The call that encrypts states its own purpose.
+    assert_eq!(linked[1].purpose_confidence, Some(Confidence::High));
 
     // Nothing links the key to the call, so it is a file-level guess: low.
     let guessed = JavaScriptAnalyzer.analyze(
@@ -623,7 +624,20 @@ fn inferred_purpose_lowers_confidence() {
          c.publicEncrypt(k, b);",
     );
     assert_eq!(guessed[0].purpose, Purpose::Encryption);
-    assert_eq!(guessed[0].confidence, Confidence::Low);
+    assert_eq!(guessed[0].purpose_confidence, Some(Confidence::Low));
+
+    // Nothing shows what the key is for.
+    let unused = JavaScriptAnalyzer.analyze(
+        Path::new("a.js"),
+        "require('crypto').generateKeyPairSync('rsa', { modulusLength: 2048 });",
+    );
+    assert_eq!(unused[0].purpose, Purpose::Unknown);
+    assert_eq!(unused[0].purpose_confidence, None);
+
+    // It is the same explicit call every time, so the detection is as certain.
+    for findings in [&linked, &guessed, &unused] {
+        assert_eq!(findings[0].confidence, Confidence::High);
+    }
 }
 
 #[test]

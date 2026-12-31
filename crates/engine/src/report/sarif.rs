@@ -162,6 +162,7 @@ pub fn render(report: &Report) -> String {
                 "properties": {
                     "algorithm": finding.algorithm,
                     "purpose": format!("{:?}", finding.purpose),
+                    "purposeConfidence": finding.purpose_confidence.map(|c| format!("{c:?}")),
                     "urgency": urgency_name(assessment.urgency),
                     "confidence": format!("{:?}", finding.confidence),
                     "library": finding.library,
@@ -250,6 +251,22 @@ mod tests {
         }
         // Most urgent first.
         assert_eq!(results[0]["level"], "error");
+    }
+
+    #[test]
+    fn results_rate_the_detection_and_the_purpose_apart() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        report.assessments = fixtures::assessments_with_inferred_purpose();
+        let doc: Value = serde_json::from_str(&render(&report)).unwrap();
+        let ecdsa = doc["runs"][0]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|result| result["properties"]["algorithm"] == "ecdsa")
+            .unwrap();
+        assert_eq!(ecdsa["properties"]["confidence"], "High");
+        assert_eq!(ecdsa["properties"]["purposeConfidence"], "Medium");
     }
 
     #[test]

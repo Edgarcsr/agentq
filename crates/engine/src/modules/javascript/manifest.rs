@@ -117,6 +117,7 @@ fn findings_for(package: &str, site: &Site) -> Vec<Finding> {
         library: package.to_string(),
         algorithm: algorithm.to_string(),
         purpose,
+        purpose_confidence: purpose.stated_confidence(),
         key_size: None,
         confidence: site.confidence,
     };

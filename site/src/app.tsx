@@ -84,7 +84,7 @@ const SAMPLE: { text: string; tone?: Tone }[][] = [
     {
       text: " RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35 ",
     },
-    { text: "(confidence: Medium)", tone: "dim" },
+    { text: "(confidence: High, purpose inferred: Medium)", tone: "dim" },
   ],
   [{ text: "    crypto.generateKeyPairSync('rsa', {", tone: "dim" }],
   [

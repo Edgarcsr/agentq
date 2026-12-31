@@ -252,7 +252,7 @@ O protocolo é o mesmo para todas as linguagens; muda só a amostra e os baselin
    | Go | pqcheck, CBOMkit, qScan |
 
    Como qScan e pqcheck são pacotes de terceiros pouco conhecidos, rodar em contêiner ou máquina descartável.
-7. **Propósito:** medir o acerto em três configurações (sem inferência, só por arquivo, por variável) para mostrar quanto cada etapa contribui. Os níveis de confiança do relatório já separam as duas últimas.
+7. **Propósito:** medir o acerto em três configurações (sem inferência, só por arquivo, por variável) para mostrar quanto cada etapa contribui. A confiança do propósito, no relatório, já separa as duas últimas.
 8. Reportar intervalos de confiança e os erros por categoria, não só os totais.
 
 ## 5. A ferramenta
@@ -311,12 +311,14 @@ Os propósitos são troca de chaves, cifragem, assinatura, hash, autenticação 
 
 `generateKeyPairSync('rsa')` não diz se a chave vai cifrar ou assinar. A inferência tem dois níveis:
 
-1. **Por variável.** A ferramenta registra as variáveis que recebem a chave (`const { privateKey } = generateKeyPairSync('rsa')`) e procura as chamadas que as recebem, em qualquer biblioteca: `sign(null, dados, privateKey)`, `publicEncrypt(publicKey, ...)`, `jwt.sign(payload, privateKey, { algorithm: 'RS256' })`. A confiança do achado fica **média**.
-2. **Por arquivo.** Se nenhuma chamada recebe a chave, valem as evidências da mesma biblioteca no arquivo que não estejam explicadas pela variável de outra chave. É um palpite, e a confiança cai para **baixa**; `--min-confidence medium` o exclui.
+1. **Por variável.** A ferramenta registra as variáveis que recebem a chave (`const { privateKey } = generateKeyPairSync('rsa')`) e procura as chamadas que as recebem, em qualquer biblioteca: `sign(null, dados, privateKey)`, `publicEncrypt(publicKey, ...)`, `jwt.sign(payload, privateKey, { algorithm: 'RS256' })`. A confiança do propósito fica **média**.
+2. **Por arquivo.** Se nenhuma chamada recebe a chave, valem as evidências da mesma biblioteca no arquivo que não estejam explicadas pela variável de outra chave. É um palpite, e a confiança do propósito fica **baixa**.
 
 Na trilha Python, a inferência é por variável: segue atribuições simples, desempacotamento de chaves e aliases diretos de `public_key()`, e invalida o vínculo quando a variável é reatribuída. Não usa o palpite por arquivo.
 
 Nos dois níveis o propósito só é atribuído quando todas as evidências concordam. Duas chaves RSA no mesmo arquivo, uma que assina e outra que cifra, recebem propósitos diferentes. A ligação é pelo nome da variável dentro do arquivo: não segue a chave por parâmetros de função, campos de objeto ou outros arquivos.
+
+Cada achado traz duas confianças: a da detecção, que diz o quanto a ferramenta está certa de que aquilo é um uso do algoritmo, e a do propósito. A inferência só define a segunda: a chamada que cria a chave é igualmente certa quando o propósito é um palpite. Se a própria chamada diz o propósito, como `createECDH`, a confiança dele é alta; se nada o mostra, fica vazia. `--min-confidence` filtra só pela detecção, então um palpite continua no relatório, marcado como inferido.
 
 ### 5.4 Avaliação e urgência
 
@@ -358,12 +360,12 @@ cargo run --bin eval                          # mede precisão e recall no corpu
 
 O idioma vem de `--lang` ou das variáveis `LC_ALL`, `LC_MESSAGES` e `LANG`. Com uma [Nerd Font](https://www.nerdfonts.com), `--nerd-font` (ou `AGENTQ_NERD_FONT=1`) acrescenta ícones ao navegador de pastas.
 
-Teclas da interface: `1`, `2` ou `Tab` trocam de página; `↑↓` ou `jk` selecionam; `PgUp` e `PgDn` rolam os detalhes; `s` esconde os usos seguros; `c` alterna a confiança mínima; `r` analisa de novo; `b` escolhe outro projeto; `shift+l` troca o idioma; `?` mostra a ajuda; `q` volta um passo; `Esc` cancela uma análise; `Ctrl-C` sai. O mouse também funciona.
+Teclas da interface: `1`, `2` ou `Tab` trocam de página; `↑↓` ou `jk` selecionam; `PgUp` e `PgDn` rolam os detalhes; `s` esconde os usos seguros; `c` alterna a confiança mínima da detecção; `r` analisa de novo; `b` escolhe outro projeto; `shift+l` troca o idioma; `?` mostra a ajuda; `q` volta um passo; `Esc` cancela uma análise; `Ctrl-C` sai. O mouse também funciona.
 
 Exemplo de saída:
 
 ```text
-[HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: Medium)
+[HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: High, purpose inferred: Medium)
     crypto.generateKeyPairSync('rsa', {
     Why: Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help. Traffic or data protected this way can be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later).
     Replace with: ML-KEM (CRYSTALS-Kyber)
@@ -400,7 +402,7 @@ Para estimar o que o corpus esconde, [`eval/probe/node/probe.js`](../eval/probe/
 | SHA-256 aplicado a senha | Detectado, seguro | Igual (certo quanto ao risco quântico) |
 | HMAC-MD5 | "MD5, hash, enfraquecido" | MD5 com propósito MAC e nota de que o caso é menos grave |
 | RSA de 1024 bits | Sem aviso | Com aviso de fraqueza clássica |
-| Par de chaves EC sem uso no arquivo | Assinatura, confiança média | Assinatura, confiança **baixa** (palpite por arquivo) |
+| Par de chaves EC sem uso no arquivo | Assinatura, confiança média | Assinatura, propósito com confiança **baixa** (palpite por arquivo) |
 | PBKDF2 com SHA-1 | Não detectado | Detectado, propósito derivação de chaves |
 | `createSign('SHA256')` com chave EC | Não detectado | Só o hash; o tipo da chave não está na chamada |
 | RC4, DES simples, Blowfish | Sumiam sem aviso | Detectados, fraqueza clássica |
@@ -484,8 +486,8 @@ Na sondagem, que não tem gabarito, os dois lados acertam e erram em lugares dif
 | `tls.createServer` com cifras ECDHE-RSA | — (fora do escopo) | Detectado |
 | `createSign('SHA256')` com chave EC | Só o hash | Assinatura, algoritmo não classificado |
 | `crypto.sign(null, dados, chave)` | — | Assinatura, algoritmo não classificado |
-| Par de chaves EC sem uso no arquivo | Assinatura, confiança baixa | ECDH |
-| Par RSA de 1024 bits sem uso no arquivo | Assinatura, confiança baixa | Cifragem |
+| Par de chaves EC sem uso no arquivo | Assinatura, propósito com confiança baixa | ECDH |
+| Par RSA de 1024 bits sem uso no arquivo | Assinatura, propósito com confiança baixa | Cifragem |
 
 As duas últimas linhas mostram que o palpite por arquivo do agentq também afirma um propósito sem evidência; a diferença é que ele marca o palpite com confiança baixa. Para a avaliação final, vale decidir se palpites de confiança baixa devem aparecer no relatório.
 

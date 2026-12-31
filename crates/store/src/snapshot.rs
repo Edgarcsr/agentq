@@ -351,6 +351,32 @@ mod tests {
     }
 
     #[test]
+    fn an_analysis_saved_before_purposes_had_a_confidence_still_opens() {
+        let project = temp("old-purpose-project");
+        std::fs::write(
+            project.join("a.js"),
+            "const c = require('crypto'); c.createECDH('secp256k1');",
+        )
+        .unwrap();
+        let analysis = analyze_directory(&project, Lang::En);
+        let store = temp("old-purpose");
+        Snapshot::from_analysis(&project, &analysis, Lang::En, 7, Trigger::Manual)
+            .save_to(&store)
+            .unwrap();
+        let file = file_in(&store, &project, 7);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let old = text.replace("\"purpose_confidence\":\"high\",", "");
+        assert_ne!(old, text);
+        std::fs::write(&file, old).unwrap();
+
+        let snapshot = Snapshot::load_from(&store, &project, 7).unwrap();
+        assert_eq!(snapshot.findings.len(), 1);
+        assert_eq!(snapshot.findings[0].finding.purpose_confidence, None);
+        let _ = std::fs::remove_dir_all(&project);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
     fn the_analyses_of_every_project_are_listed_newest_first() {
         let store = temp("all");
         let (a, b) = (Path::new("/p/a"), Path::new("/p/b"));

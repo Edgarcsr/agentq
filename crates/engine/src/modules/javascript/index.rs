@@ -79,6 +79,7 @@ impl Analyzer for JavaScriptAnalyzer {
                     library: detection.library.to_string(),
                     algorithm: detection.algorithm.to_string(),
                     purpose: detection.purpose,
+                    purpose_confidence: detection.purpose.stated_confidence(),
                     key_size: detection.key_size,
                     confidence: detection.confidence,
                 });

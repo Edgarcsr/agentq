@@ -107,9 +107,11 @@ pub fn render(report: &Report) -> String {
         writeln!(out, "```\n{}\n```\n", finding.snippet).unwrap();
         writeln!(
             out,
-            "- **{}:** {}\n- **{}:** {}\n- **{}:** {} ({:?})",
+            "- **{}:** {}\n- **{}:** {}\n- **{}:** {}\n- **{}:** {} ({:?})",
             t.md_library,
             finding.library,
+            t.md_purpose,
+            lang.purpose_of(finding),
             t.md_confidence,
             lang.confidence(finding.confidence),
             t.md_nist_status,
@@ -157,6 +159,26 @@ mod tests {
         );
         assert!(md.contains("### ECDSA at `src/a.js:3:5`"));
         assert!(md.contains("- **Replace with:** ML-DSA"));
+    }
+
+    #[test]
+    fn the_details_rate_the_purpose_and_the_detection_apart() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        report.assessments = fixtures::assessments_with_inferred_purpose();
+        let md = render(&report);
+        let ecdsa = &md[md.find("### ECDSA").unwrap()..];
+        assert!(
+            ecdsa.contains(
+                "- **Purpose:** signature (inferred, medium confidence)\n- **Confidence:** High\n"
+            ),
+            "{md}"
+        );
+        // The call states this one, so it is not marked as inferred.
+        assert!(
+            md.contains("- **Purpose:** key exchange (high confidence)\n"),
+            "{md}"
+        );
     }
 
     #[test]

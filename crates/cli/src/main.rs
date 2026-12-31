@@ -26,7 +26,8 @@ struct Args {
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// Drop findings the analyzer is less sure about.
+    /// Drop findings whose detection is less certain than this. An uncertain
+    /// purpose does not drop a finding.
     #[arg(long, value_enum, default_value_t = ConfidenceArg::Low)]
     min_confidence: ConfidenceArg,
 

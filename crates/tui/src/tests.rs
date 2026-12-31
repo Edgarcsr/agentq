@@ -171,7 +171,8 @@ fn long_details_can_be_scrolled_to_the_very_end() {
         app.detail_max_scroll > 0,
         "the details should not fit in 16 rows"
     );
-    assert!(top.contains("Urgency"));
+    // Only in the details: the header of the list says "Urgency" too.
+    assert!(top.contains("NIST status"));
     assert!(
         !top.contains("Advice"),
         "the end should be off screen:\n{top}"
@@ -182,7 +183,7 @@ fn long_details_can_be_scrolled_to_the_very_end() {
         draw(&mut app, 100, 16);
     }
     let bottom = draw(&mut app, 100, 16);
-    assert!(!bottom.contains("Urgency"), "{bottom}");
+    assert!(!bottom.contains("NIST status"), "{bottom}");
     // The last advice line is fully visible: nothing is cut off at the end.
     assert!(bottom.contains("ciphertext 1088 bytes"), "{bottom}");
 
@@ -583,6 +584,104 @@ fn mouse_events_reach_the_active_screen() {
     assert_eq!(browser.selected, 2);
 }
 
+#[test]
+fn the_details_rate_the_purpose_and_the_detection_apart() {
+    let mut app = app_with(fixtures::assessments_with_inferred_purpose());
+    assert_eq!(
+        app.selected_assessment().unwrap().finding.algorithm,
+        "ecdsa"
+    );
+    let screen = draw(&mut app, 130, 34);
+    for expected in [
+        // The longest label still leaves a space before its value.
+        "NIST status acceptable",
+        "Purpose     signature (inferred, medium confidence)",
+        "Confidence  High",
+    ] {
+        assert!(
+            screen.contains(expected),
+            "missing `{expected}` in:\n{screen}"
+        );
+    }
+
+    // The next finding states its purpose, so nothing was inferred.
+    app.handle_key(KeyCode::Down);
+    let screen = draw(&mut app, 130, 34);
+    assert!(
+        screen.contains("Purpose     key exchange (high confidence)"),
+        "{screen}"
+    );
+    assert!(!screen.contains("inferred"), "{screen}");
+}
+
+/// The column where `text` starts on a line.
+fn column_of(line: &str, text: &str) -> usize {
+    let at = line
+        .find(text)
+        .unwrap_or_else(|| panic!("no `{text}` in: {line}"));
+    line[..at].chars().count()
+}
+
+/// The header of the findings table and its first row, without the details
+/// beside them.
+fn header_and_first_row(app: &mut App, width: u16, height: u16) -> (String, String) {
+    let screen = draw(app, width, height);
+    let list = app.areas.list;
+    let line = |at: u16| -> String {
+        let line = screen.lines().nth(usize::from(at)).unwrap();
+        let columns = line.chars().skip(usize::from(list.x));
+        columns.take(usize::from(list.width)).collect()
+    };
+    (line(list.y - 1), line(list.y))
+}
+
+#[test]
+fn the_findings_table_has_a_header_over_its_columns() {
+    for (lang, titles) in [
+        (Lang::En, ["Urgency", "Algorithm", "Purpose", "Location"]),
+        (Lang::PtBr, ["Urgência", "Algoritmo", "Propósito", "Local"]),
+    ] {
+        let mut app = app_in(lang);
+        let (header, row) = header_and_first_row(&mut app, 180, 30);
+        let first = app.selected_assessment().unwrap();
+        let cells = [
+            lang.badge(first.urgency),
+            &first.algorithm_name,
+            lang.purpose(first.finding.purpose),
+            "src/b.ts:7",
+        ];
+        for (title, cell) in titles.into_iter().zip(cells) {
+            assert_eq!(
+                column_of(&header, title),
+                column_of(&row, cell),
+                "{header}\n{row}"
+            );
+        }
+
+        // The header is not a finding: a click on it selects nothing.
+        app.handle_key(KeyCode::Down);
+        let list = app.areas.list;
+        click(&mut app, list.x + 2, list.y - 1);
+        assert_eq!(app.selected, 1);
+    }
+}
+
+#[test]
+fn the_findings_header_follows_the_room_there_is() {
+    // No room for the location: its title goes with it.
+    let (header, row) = header_and_first_row(&mut app(), 100, 30);
+    assert!(header.contains("Algorithm"), "{header}");
+    assert!(!header.contains("Location"), "{header}");
+    assert!(!row.contains("src/"), "{row}");
+
+    // Room for a single row: the finding stays and the header goes.
+    let mut app = app();
+    let screen = draw(&mut app, 70, 14);
+    assert_eq!(app.areas.list.height, 1, "{screen}");
+    assert!(screen.contains("ECDSA"), "{screen}");
+    assert!(!screen.contains("Algorithm"), "{screen}");
+}
+
 fn app_in(lang: Lang) -> App {
     let mut app = App::new(
         "project".into(),
@@ -624,8 +723,9 @@ fn the_findings_page_in_portuguese() {
         "quebrado pelo algoritmo de Shor",
         "Propósito",
         "Biblioteca",
-        "Confiança",
-        "Alta",
+        "troca de chaves (confiança alta)",
+        "Status NIST aceitável",
+        "Confiança   Alta",
         "Código",
         "Por que importa",
         "Substituir por",

@@ -5,7 +5,7 @@
 //! message that is missing in a language does not compile.
 
 use crate::assess::Urgency;
-use crate::finding::{Confidence, NistStatus, Purpose};
+use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::knowledge::Attack;
 use std::fmt::Display;
 
@@ -79,6 +79,29 @@ impl Lang {
             Purpose::KeyDerivation => t.purpose_key_derivation,
             Purpose::Unknown => t.purpose_unknown,
         }
+    }
+
+    /// The purpose of a finding and how sure the analyzer is of it:
+    /// "hash (high confidence)", or "signature (inferred, medium confidence)"
+    /// when the code does not state it. An unknown purpose has no confidence.
+    pub fn purpose_of(self, finding: &Finding) -> String {
+        let t = self.t();
+        let purpose = self.purpose(finding.purpose);
+        let Some(confidence) = finding.purpose_confidence else {
+            return purpose.to_string();
+        };
+        let template = if finding.inferred_purpose().is_some() {
+            t.purpose_inferred
+        } else {
+            t.purpose_stated
+        };
+        fill(
+            template,
+            &[
+                ("purpose", &purpose),
+                ("confidence", &self.confidence(confidence).to_lowercase()),
+            ],
+        )
     }
 
     /// Lowercase name of an urgency, as in "high".
@@ -183,6 +206,8 @@ texts! {
     purpose_mac: "message authentication", "autenticação de mensagem";
     purpose_key_derivation: "key derivation", "derivação de chaves";
     purpose_unknown: "unknown", "desconhecido";
+    purpose_stated: "{purpose} ({confidence} confidence)", "{purpose} (confiança {confidence})";
+    purpose_inferred: "{purpose} (inferred, {confidence} confidence)", "{purpose} (inferido, confiança {confidence})";
     urgency_high: "high", "alta";
     urgency_medium: "medium", "média";
     urgency_low: "low", "baixa";
@@ -238,6 +263,7 @@ texts! {
     report_unassessed: "Not in the knowledge base (review by hand)", "Fora da base de conhecimento (revisar manualmente)";
     report_findings_ranked: "Findings (most urgent first)", "Achados (mais urgentes primeiro)";
     confidence_label: "confidence", "confiança";
+    purpose_inferred_label: "purpose inferred", "inferência do propósito";
     why: "Why", "Por quê";
     replace_with: "Replace with", "Substituir por";
     implementations: "Implementations", "Implementações";
@@ -273,6 +299,7 @@ texts! {
     details_title: "Details", "Detalhes";
     nothing_selected: "Nothing selected.", "Nada selecionado.";
     label_urgency: "Urgency", "Urgência";
+    label_algorithm: "Algorithm", "Algoritmo";
     label_quantum: "Quantum", "Quântico";
     label_nist_status: "NIST status", "Status NIST";
     label_purpose: "Purpose", "Propósito";
@@ -315,7 +342,7 @@ texts! {
     help_first_last: "first / last finding", "primeiro / último achado";
     help_scroll: "scroll the details", "rolar os detalhes";
     help_hide_safe: "hide or show uses with no urgency", "ocultar ou mostrar usos sem urgência";
-    help_confidence: "cycle the minimum confidence", "alternar a confiança mínima";
+    help_confidence: "cycle the minimum detection confidence", "alternar a confiança mínima da detecção";
     help_rescan: "scan the directory again", "analisar a pasta de novo";
     help_browse: "choose another project", "escolher outro projeto";
     help_tabs: "switch between overview and findings", "alternar entre visão geral e achados";
@@ -510,6 +537,8 @@ mod tests {
             found
         };
         let pairs = [
+            (EN.purpose_stated, PT_BR.purpose_stated),
+            (EN.purpose_inferred, PT_BR.purpose_inferred),
             (EN.report_title, PT_BR.report_title),
             (EN.report_kb, PT_BR.report_kb),
             (EN.report_files_detected, PT_BR.report_files_detected),
@@ -534,6 +563,37 @@ mod tests {
         for (en, pt) in pairs {
             assert_eq!(placeholders(en), placeholders(pt), "{en} / {pt}");
         }
+    }
+
+    #[test]
+    fn a_purpose_says_how_sure_it_is_and_whether_it_was_inferred() {
+        let mut finding = crate::report::fixtures::assessments()
+            .into_iter()
+            .map(|a| a.finding)
+            .find(|finding| finding.purpose == Purpose::Signature)
+            .unwrap();
+        // The call states it.
+        assert_eq!(Lang::En.purpose_of(&finding), "signature (high confidence)");
+        assert_eq!(
+            Lang::PtBr.purpose_of(&finding),
+            "assinatura (confiança alta)"
+        );
+
+        finding.purpose_confidence = Some(Confidence::Medium);
+        assert_eq!(
+            Lang::En.purpose_of(&finding),
+            "signature (inferred, medium confidence)"
+        );
+        assert_eq!(
+            Lang::PtBr.purpose_of(&finding),
+            "assinatura (inferido, confiança média)"
+        );
+
+        // Scans saved before this was recorded, and purposes nothing shows.
+        finding.purpose_confidence = None;
+        assert_eq!(Lang::En.purpose_of(&finding), "signature");
+        finding.purpose = Purpose::Unknown;
+        assert_eq!(Lang::En.purpose_of(&finding), "unknown");
     }
 
     #[test]

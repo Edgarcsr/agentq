@@ -75,9 +75,10 @@ impl Evidence {
 ///    weaker guess, kept for keys that are used without being named.
 ///
 /// A purpose is only assigned when the evidence points to exactly one. Since
-/// it is an inference, the finding's confidence drops to at most `Medium`
-/// when decided by variable and to `Low` when decided by file. For elliptic curves the algorithm follows the purpose
-/// (`ecdsa` for signatures, `ecdh` for key exchange).
+/// it is an inference, the purpose gets `Medium` confidence when decided by
+/// variable and `Low` when decided by file. The confidence of the detection
+/// stays as the rule set it. For elliptic curves the algorithm follows the
+/// purpose (`ecdsa` for signatures, `ecdh` for key exchange).
 pub fn infer_purposes(findings: &mut [Finding], bound: &[Vec<String>], evidence: &[Evidence]) {
     let names_of = |index: usize| bound.get(index).map(Vec::as_slice).unwrap_or(&[]);
 
@@ -131,7 +132,7 @@ pub fn infer_purposes(findings: &mut [Finding], bound: &[Vec<String>], evidence:
         if let Some((purpose, algorithm, confidence)) = inferred {
             finding.purpose = purpose;
             finding.algorithm = algorithm.to_string();
-            finding.confidence = finding.confidence.min(confidence);
+            finding.purpose_confidence = Some(confidence);
         }
     }
 }
@@ -158,6 +159,7 @@ mod tests {
             library: "test".into(),
             algorithm: algorithm.into(),
             purpose,
+            purpose_confidence: purpose.stated_confidence(),
             key_size: None,
             confidence: Confidence::High,
         }
@@ -206,9 +208,11 @@ mod tests {
         ];
         infer(&mut findings, &[]);
         assert_eq!(findings[0].purpose, Purpose::Encryption);
-        // No variable links them, so this is only a file-level guess.
-        assert_eq!(findings[0].confidence, Confidence::Low);
-        assert_eq!(findings[1].confidence, Confidence::High);
+        // No variable links them, so the purpose is only a file-level guess.
+        // The key itself is as certain as before.
+        assert_eq!(findings[0].purpose_confidence, Some(Confidence::Low));
+        assert_eq!(findings[0].confidence, Confidence::High);
+        assert_eq!(findings[1].purpose_confidence, Some(Confidence::High));
     }
 
     #[test]
@@ -227,6 +231,7 @@ mod tests {
         ];
         infer(&mut findings, &[]);
         assert_eq!(findings[0].purpose, Purpose::Unknown);
+        assert_eq!(findings[0].purpose_confidence, None);
         assert_eq!(findings[0].confidence, Confidence::High);
     }
 
@@ -283,7 +288,23 @@ mod tests {
         infer_purposes(&mut findings, &bound, &evidence);
         assert_eq!(findings[0].purpose, Purpose::Signature);
         assert_eq!(findings[1].purpose, Purpose::Encryption);
-        assert_eq!(findings[0].confidence, Confidence::Medium);
+        assert_eq!(findings[0].purpose_confidence, Some(Confidence::Medium));
+        assert_eq!(findings[0].confidence, Confidence::High);
+    }
+
+    #[test]
+    fn inference_never_changes_the_confidence_of_the_detection() {
+        for confidence in [Confidence::Low, Confidence::Medium, Confidence::High] {
+            // Decided by variable, then guessed from the file.
+            for names in [&["key"][..], &[]] {
+                let mut findings = vec![finding("ecdsa", Purpose::Unknown)];
+                findings[0].confidence = confidence;
+                let evidence = [hint(Purpose::KeyExchange, names)];
+                infer_purposes(&mut findings, &[vec!["key".to_string()]], &evidence);
+                assert_eq!(findings[0].purpose, Purpose::KeyExchange);
+                assert_eq!(findings[0].confidence, confidence);
+            }
+        }
     }
 
     #[test]
