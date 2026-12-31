@@ -135,17 +135,25 @@ Diferença entre busca textual, casamento de padrões sobre a árvore sintática
 | --- | --- | --- | --- | --- | --- | --- |
 | **agentq** (este trabalho) | JS/TS; Python, Java e Go previstos | Árvore sintática com resolução de nomes local ao arquivo | Sim, 16 bibliotecas | Inferido pela variável da chave ou pelo arquivo | Corpus sintético próprio | — |
 | [qScan](https://github.com/quantakrypto/pqc-tools) (Dandelion Labs) | 14, entre elas JS/TS, mais configuração, chaves SSH, PEM, dependências e IaC | Léxica: expressões regulares sobre o texto, com tratamento de alguns apelidos de import | Sim | Fixo por chamada: chave RSA vira KEM e chave EC vira ECDH, para ficar no pior caso | Recall 0,847 num corpus de 8 linguagens escrito sem olhar os detectores (0,955 em JS); auditoria manual em 4 repositórios reais | Código-fonte e `docs/validation/` do repositório (commit `6a81b55`) |
+| [cryptoscan](https://github.com/csnp/cryptoscan) (CSNP) | Mais de 15, entre elas JS/TS | Léxica: expressões regulares por linha | Sim | Rótulo pelas palavras da linha e das 5 anteriores ("sign", "encrypt", "auth"); a recomendação não usa o rótulo | Nenhuma encontrada | README e código das regras, do contexto e da recomendação no commit `3f520ee` |
 | [pqcheck](https://github.com/Rafael-Ryu/pqcheck) | Python e Go | AST em Python; `go/types` e tree-sitter em Go; sem fluxo de dados | Só o `package-lock.json` | Não: "a symbol match carries no intent" | Recall 0,989 e precisão 0,99 em 6 repositórios separados | README no PyPI (v0.1.0, pré-alfa) |
+| [pqc-migrator](https://github.com/arpitmittal2025/pqc-migrator) | Python | AST; expressões regulares só quando o arquivo tem erro de sintaxe | **Não** | **Inferido pelo arquivo:** par RSA é KEM e par EC é assinatura, salvo se o arquivo só mostra o outro uso | Corpus próprio de 29 módulos: precisão 1,0; recall 1,0 nos 31 usos do escopo e 0 nos 7 adversariais; propósito certo em 31 de 31 | README, `scanner.py`, `patterns.py` e `results.json` no commit `d5bed93` |
 | [CBOMkit / sonar-cryptography](https://github.com/IBM/sonar-cryptography) (IBM, depois PQCA) | Java, Python, Go; C# em desenvolvimento | Regras sobre o SonarQube | **Não** | Parcial (`cryptoFunctions` no CBOM) | Nenhuma citada | README do repositório |
-| CodeQL, consultas experimentais `quantum` | Java | Consultas sobre modelo de fluxo de dados | Não; um executor de terceiros para JS está em beta fechado | — | — | Resultados de busca; repositório não conferido |
+| Cryptoscope (Moffie et al., 2025; IBM Research) | Java na avaliação | AST com fluxo de controle e de dados | Não avaliado | **Parcial:** reúne no mesmo item do inventário a geração da chave e a operação que a usa (cifrar, assinar) | 7 aplicações Java, 97 itens: 92% corretos, 98% contando os parciais, precisão de 97% | Artigo ([arXiv:2503.19531](https://arxiv.org/abs/2503.19531)) |
+| [CodeQL](https://github.com/github/codeql), consultas experimentais `quantum` | Java e C++ (OpenSSL) | Consultas sobre modelo de fluxo de dados | Não; um executor de terceiros para JS está em beta fechado |
 | QuantumShield, pqaudit | — | — | — | — | — | **Não examinados** (páginas não carregaram) |
 
 Quatro observações saem daqui.
 
-1. **Cada linguagem tem concorrentes diferentes.** Em JS/TS, o qScan. Em Python e Go, o pqcheck e o CBOMkit. Em Java, o CBOMkit e as consultas experimentais do CodeQL.
+1. **Cada linguagem tem concorrentes diferentes.** Em JS/TS, o qScan e o cryptoscan. Em Python, o pqcheck, o CBOMkit e o pqc-migrator. Em Go, o pqcheck e o CBOMkit. Em Java, o CBOMkit, o Cryptoscope e as consultas experimentais do CodeQL.
 2. **Em JS/TS, o concorrente direto é o qScan, e ele é maduro.** Cobre mais linguagens e também configuração, chaves SSH, PEM, dependências e infraestrutura como código; gera CBOM, SARIF e OpenVEX; verifica prazos (CNSA 2.0, NIST IR 8547); e tem triagem opcional com LLM. Publica dois benchmarks com metodologia explícita e a lista de falsos negativos: um corpus ajustado (precisão e recall 1,0) e um corpus de recall escrito "sem olhar os detectores" (0,847 no geral, 0,955 em JS), além de uma auditoria manual em quatro repositórios reais.
 3. **A detecção do qScan é léxica, e ele mesmo mede onde isso para.** No corpus de recall, os casos com apelidos e com nomes de algoritmo montados em tempo de execução ficam em 0,47; a documentação chama isso de "teto léxico" e diz que passar dele exigiria análise de fluxo de dados.
-4. **Nenhum scanner examinado infere o propósito a partir do código.** O qScan classifica cada chamada de forma fixa e conservadora: um par de chaves EC é sempre reportado como ECDH, e um par RSA sempre como KEM, mesmo quando o código só assina. A documentação dele registra isso como erro de classificação conhecido. O pqcheck diz explicitamente que não infere.
+4. **Inferir o propósito a partir do código não é exclusividade do agentq.** Quatro das ferramentas da tabela já faziam alguma forma disso antes da inferência do agentq, que é de novembro de 2026. Elas diferem na linguagem e em como decidem:
+   - **Por arquivo, em Python:** o pqc-migrator, desde o primeiro commit (setembro de 2026). Se um arquivo tem uma chave RSA que assina e outra que cifra, as duas recebem o mesmo propósito.
+   - **Por fluxo de dados, em Java e C++:** o Cryptoscope e o CodeQL ligam a chave à operação que a usa. É uma análise mais forte que a do agentq, que liga as duas pelo nome da variável.
+   - **Por palavras próximas, em JS/TS:** o cryptoscan rotula cada achado, mas não usa o rótulo na recomendação.
+
+   O qScan não infere: classifica cada chamada de forma fixa e conservadora. Um par de chaves EC é sempre reportado como ECDH, e um par RSA sempre como KEM, mesmo quando o código só assina. A documentação dele registra isso como erro de classificação conhecido. O pqcheck diz explicitamente que não infere.
 
 O pqcheck também publica avaliação (recall 0,989 e precisão 0,99 em 6 repositórios separados), mas não cobre JavaScript. O desenho dele e o do qScan são bons modelos para este trabalho.
 
@@ -173,7 +181,7 @@ O JScamd **não trata de ameaça quântica**: nenhuma das 16 restrições fala d
 
 O que diferencia o agentq, pelo que foi examinado, são três coisas, e todas ainda precisam ser demonstradas com dados:
 
-1. **Propósito inferido do código, e recomendação de acordo.** Onde o qScan diz "chave EC: ECDH ou ECDSA, use X25519MLKEM768 ou ML-DSA", o agentq tenta dizer qual dos dois, pela chamada que recebe a chave. A pergunta mensurável é: em código real, com que frequência a classificação fixa erra o propósito, e com que frequência o agentq acerta?
+1. **Propósito decidido por chave, em JS/TS.** Inferir o propósito não é novidade ([3.1](#31-scanners-de-criptografia-vulnerável-a-ataques-quânticos)); o que não foi encontrado em JS/TS é decidir chave por chave. Onde o qScan diz "chave EC: ECDH ou ECDSA, use X25519MLKEM768 ou ML-DSA", o agentq tenta dizer qual dos dois, pela chamada que recebe a variável da chave, e responde "desconhecido" quando as evidências discordam. As perguntas mensuráveis são: em código real, com que frequência a classificação fixa erra o propósito, com que frequência o agentq acerta, e quanto a decisão por chave ganha da decisão por arquivo, que é a do pqc-migrator? A última é a ablação da [seção 4.3](#43-protocolo-de-avaliação), item 7.
 2. **Análise sintática com resolução de nomes, contra análise léxica.** É exatamente onde o qScan mede o próprio teto: apelidos e nomes montados com constantes, concatenação e templates (0,47 de recall). O agentq resolve parte disso por construção e ignora comentários e strings sem regras especiais. A pergunta mensurável é: nos casos difíceis, quanto o agentq recupera, e quantos falsos positivos o qScan produz em código real que o agentq não produz?
 3. **Um núcleo comum entre linguagens**, onde cada trilha só fornece as evidências e herda inferência de propósito, avaliação e relatório.
 
@@ -244,7 +252,7 @@ O protocolo é o mesmo para todas as linguagens; muda só a amostra e os baselin
    | Go | pqcheck, CBOMkit, qScan |
 
    Como qScan e pqcheck são pacotes de terceiros pouco conhecidos, rodar em contêiner ou máquina descartável.
-7. **Propósito:** medir o acerto em três configurações (sem inferência, só por arquivo, por variável) para mostrar quanto cada etapa contribui. Os níveis de confiança do relatório já separam as duas últimas.
+7. **Propósito:** medir o acerto em três configurações (sem inferência, só por arquivo, por variável) para mostrar quanto cada etapa contribui. A confiança do propósito, no relatório, já separa as duas últimas.
 8. Reportar intervalos de confiança e os erros por categoria, não só os totais.
 
 ## 5. A ferramenta
@@ -267,7 +275,7 @@ flowchart TD
         parse["Parser<br/>tree-sitter: JavaScript, TypeScript ou TSX"] --> bind["Bindings<br/>segue require, import, apelidos, constantes"]
         bind --> rules["Regras por biblioteca<br/>node:crypto, Web Crypto, jsonwebtoken, jose,<br/>node-forge, noble, libsodium, ..."]
         rules --> raw["Achados<br/>arquivo, linha, algoritmo, propósito, tamanho de chave, confiança"]
-        raw --> infer["Inferência de propósito<br/>chaves RSA/EC: outros achados e pistas no arquivo"]
+        raw --> infer["Inferência de propósito<br/>chaves RSA/EC: as chamadas que recebem a variável da chave,<br/>senão um palpite de baixa confiança pelo arquivo"]
     end
 
       subgraph pytrack["Trilha Python"]
@@ -293,7 +301,7 @@ Cada arquivo é analisado com [tree-sitter](https://tree-sitter.github.io). O co
 
 Bibliotecas reconhecidas: `crypto` do Node.js, Web Crypto (`crypto.subtle`), `jsonwebtoken`, `jose`, `node-forge`, `node-rsa`, `elliptic`, `tweetnacl`, `@noble/curves`, `@noble/ed25519`, `@noble/secp256k1`, `crypto-js`, `jsrsasign`, `openpgp`, `libsodium` e o plugin `jwt` do Better Auth. Usos pós-quânticos (`ml-kem`, `ml-dsa`, `slh-dsa` em `node:crypto` e `@noble/post-quantum`) são reportados como seguros.
 
-Em Python, a trilha resolve importações e apelidos antes de aplicar regras para `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT e `hashlib`. O scanner léxico da implementação anterior não participa da análise do produto; está isolado em `src/eval.rs` como baseline.
+Em Python, a trilha resolve importações e apelidos antes de aplicar regras para `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT e `hashlib`. O scanner léxico da implementação anterior não participa da análise do produto; está isolado no crate `eval` (`crates/eval`) como baseline.
 
 Quando uma API conhecida recebe um nome de algoritmo que não está na base (`createCipheriv('camellia-256-cbc', ...)`), o uso não é descartado: aparece numa lista à parte, "fora da base de conhecimento", nos relatórios em texto, Markdown e JSON. A interface de terminal ainda não mostra essa lista.
 
@@ -303,23 +311,29 @@ Os propósitos são troca de chaves, cifragem, assinatura, hash, autenticação 
 
 `generateKeyPairSync('rsa')` não diz se a chave vai cifrar ou assinar. A inferência tem dois níveis:
 
-1. **Por variável.** A ferramenta registra as variáveis que recebem a chave (`const { privateKey } = generateKeyPairSync('rsa')`) e procura as chamadas que as recebem, em qualquer biblioteca: `sign(null, dados, privateKey)`, `publicEncrypt(publicKey, ...)`, `jwt.sign(payload, privateKey, { algorithm: 'RS256' })`. A confiança do achado fica **média**.
-2. **Por arquivo.** Se nenhuma chamada recebe a chave, valem as evidências da mesma biblioteca no arquivo que não estejam explicadas pela variável de outra chave. É um palpite, e a confiança cai para **baixa**; `--min-confidence medium` o exclui.
+1. **Por variável.** A ferramenta registra as variáveis que recebem a chave (`const { privateKey } = generateKeyPairSync('rsa')`) e procura as chamadas que as recebem, em qualquer biblioteca: `sign(null, dados, privateKey)`, `publicEncrypt(publicKey, ...)`, `jwt.sign(payload, privateKey, { algorithm: 'RS256' })`. A confiança do propósito fica **média**.
+2. **Por arquivo.** Se nenhuma chamada recebe a chave, valem as evidências da mesma biblioteca no arquivo que não estejam explicadas pela variável de outra chave. É um palpite, e a confiança do propósito fica **baixa**.
 
 Na trilha Python, a inferência é por variável: segue atribuições simples, desempacotamento de chaves e aliases diretos de `public_key()`, e invalida o vínculo quando a variável é reatribuída. Não usa o palpite por arquivo.
 
 Nos dois níveis o propósito só é atribuído quando todas as evidências concordam. Duas chaves RSA no mesmo arquivo, uma que assina e outra que cifra, recebem propósitos diferentes. A ligação é pelo nome da variável dentro do arquivo: não segue a chave por parâmetros de função, campos de objeto ou outros arquivos.
 
+Cada achado traz duas confianças: a da detecção, que diz o quanto a ferramenta está certa de que aquilo é um uso do algoritmo, e a do propósito. A inferência só define a segunda: a chamada que cria a chave é igualmente certa quando o propósito é um palpite. Se a própria chamada diz o propósito, como `createECDH`, a confiança dele é alta; se nada o mostra, fica vazia. `--min-confidence` filtra só pela detecção, então um palpite continua no relatório, marcado como inferido.
+
 ### 5.4 Avaliação e urgência
 
-Cada achado é confrontado com a base em [`src/knowledge/algorithms.toml`](../src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
+Cada achado é confrontado com a base em [`crates/engine/src/knowledge/algorithms.toml`](../crates/engine/src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
 
-| Urgência | Quando | Justificativa |
+A urgência de um achado que o Shor quebra segue a desigualdade de Mosca: a migração está atrasada quando **x + y > z**, em que x é por quanto tempo o dado precisa continuar protegido, y é o tempo que a migração leva e z é o tempo até um computador quântico quebrar o algoritmo. O módulo [`mosca.rs`](../crates/engine/src/mosca.rs) calcula a margem m = x + y − z e classifica:
+
+| Urgência | Condição | Com os valores padrão |
 | --- | --- | --- |
-| Alta | Troca de chaves ou cifragem com algoritmo quebrado; propósito desconhecido | Colher agora, decifrar depois |
-| Média | Assinatura com algoritmo quebrado | Só pode ser forjada quando o ataque existir |
-| Baixa | Margem reduzida pelo Grover (AES-128, AES-192) ou fraqueza clássica | Não há ganho quântico decisivo |
+| Alta | m > 0 (já atrasada) | Troca de chaves, cifragem e propósito desconhecido: x = 10, y = 5, z = 9, m = 6 |
+| Média | −janela < m ≤ 0 (sem folga) | Assinatura, hash, MAC e derivação com algoritmo quebrado: x = 3, m = −1 |
+| Baixa | m ≤ −janela, ou margem reduzida pelo Grover, ou fraqueza clássica | AES-128, AES-192; MD5, SHA-1 |
 | Nenhuma | Algoritmo já seguro ou pós-quântico | |
+
+Os cinco parâmetros (x para confidencialidade, x para autenticidade, y, z e a janela, de 3 anos) são configuráveis por `--confidentiality-years`, `--authenticity-years`, `--migration-years` e `--quantum-years`, ou na tabela `[mosca]` de `~/.agentq/config.toml`. Os padrões tomam z = 9 pelo prazo de 2035 do NIST IR 8547 e são hipóteses de trabalho, não medidas. Cada achado carrega a margem calculada, para que a classificação possa ser auditada. O Grover só reduz pela metade o nível de segurança, por isso não passa de baixa.
 
 Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chaves recebe uma nota dizendo que o caso é menos grave que o mesmo hash usado em resumos; e chaves RSA, DSA ou DH abaixo de 2048 bits recebem um aviso de que já são fracas hoje.
 
@@ -327,27 +341,31 @@ Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chave
 
 Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal.
 
+### 5.5.1 Servidor MCP
+
+O crate [`mcp`](../crates/mcp) expõe o motor como um servidor do Model Context Protocol (JSON-RPC por stdio, binário `agentq-mcp`), para que um agente de IA consulte a ferramenta durante o trabalho. As duas ferramentas são `scan`, que devolve o relatório em JSON com os anos de Mosca opcionais, e `explain_algorithm`, que explica o risco de um algoritmo e as alternativas. O agente é cliente do motor, como a CLI e as interfaces; não há agente dentro do agentq, o que responde à dúvida sobre o nome.
+
 ### 5.6 Como usar
 
 ```sh
-cargo run -- <diretório>                      # o padrão é o diretório atual
-cargo run -- <diretório> --format markdown    # text (padrão), json ou markdown
-cargo run -- <diretório> -o relatorio.json -f json
-cargo run -- <diretório> --hide-safe --min-confidence medium
-cargo run -- --tui                            # escolhe um projeto e navega pelos achados
-cargo run -- samples/node-shop --tui          # experimenta no projeto de exemplo
-cargo run -- samples/node-shop --lang pt-BR   # idioma: en ou pt-BR
+cargo run --bin agentq -- <diretório>                      # o padrão é o diretório atual
+cargo run --bin agentq -- <diretório> --format markdown    # text (padrão), json ou markdown
+cargo run --bin agentq -- <diretório> -o relatorio.json -f json
+cargo run --bin agentq -- <diretório> --hide-safe --min-confidence medium
+cargo run --bin agentq -- --tui                            # escolhe um projeto e navega pelos achados
+cargo run --bin agentq -- samples/node-shop --tui          # experimenta no projeto de exemplo
+cargo run --bin agentq -- samples/node-shop --lang pt-BR   # idioma: en ou pt-BR
 cargo run --bin eval                          # mede precisão e recall no corpus
 ```
 
 O idioma vem de `--lang` ou das variáveis `LC_ALL`, `LC_MESSAGES` e `LANG`. Com uma [Nerd Font](https://www.nerdfonts.com), `--nerd-font` (ou `AGENTQ_NERD_FONT=1`) acrescenta ícones ao navegador de pastas.
 
-Teclas da interface: `1`, `2` ou `Tab` trocam de página; `↑↓` ou `jk` selecionam; `PgUp` e `PgDn` rolam os detalhes; `s` esconde os usos seguros; `c` alterna a confiança mínima; `r` analisa de novo; `b` escolhe outro projeto; `shift+l` troca o idioma; `?` mostra a ajuda; `q` volta um passo; `Esc` cancela uma análise; `Ctrl-C` sai. O mouse também funciona.
+Teclas da interface: `1`, `2` ou `Tab` trocam de página; `↑↓` ou `jk` selecionam; `PgUp` e `PgDn` rolam os detalhes; `s` esconde os usos seguros; `c` alterna a confiança mínima da detecção; `r` analisa de novo; `b` escolhe outro projeto; `shift+l` troca o idioma; `?` mostra a ajuda; `q` volta um passo; `Esc` cancela uma análise; `Ctrl-C` sai. O mouse também funciona.
 
 Exemplo de saída:
 
 ```text
-[HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: Medium)
+[HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: High, purpose inferred: Medium)
     crypto.generateKeyPairSync('rsa', {
     Why: Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help. Traffic or data protected this way can be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later).
     Replace with: ML-KEM (CRYSTALS-Kyber)
@@ -384,7 +402,7 @@ Para estimar o que o corpus esconde, [`eval/probe/node/probe.js`](../eval/probe/
 | SHA-256 aplicado a senha | Detectado, seguro | Igual (certo quanto ao risco quântico) |
 | HMAC-MD5 | "MD5, hash, enfraquecido" | MD5 com propósito MAC e nota de que o caso é menos grave |
 | RSA de 1024 bits | Sem aviso | Com aviso de fraqueza clássica |
-| Par de chaves EC sem uso no arquivo | Assinatura, confiança média | Assinatura, confiança **baixa** (palpite por arquivo) |
+| Par de chaves EC sem uso no arquivo | Assinatura, confiança média | Assinatura, propósito com confiança **baixa** (palpite por arquivo) |
 | PBKDF2 com SHA-1 | Não detectado | Detectado, propósito derivação de chaves |
 | `createSign('SHA256')` com chave EC | Não detectado | Só o hash; o tipo da chave não está na chamada |
 | RC4, DES simples, Blowfish | Sumiam sem aviso | Detectados, fraqueza clássica |
@@ -468,8 +486,8 @@ Na sondagem, que não tem gabarito, os dois lados acertam e erram em lugares dif
 | `tls.createServer` com cifras ECDHE-RSA | — (fora do escopo) | Detectado |
 | `createSign('SHA256')` com chave EC | Só o hash | Assinatura, algoritmo não classificado |
 | `crypto.sign(null, dados, chave)` | — | Assinatura, algoritmo não classificado |
-| Par de chaves EC sem uso no arquivo | Assinatura, confiança baixa | ECDH |
-| Par RSA de 1024 bits sem uso no arquivo | Assinatura, confiança baixa | Cifragem |
+| Par de chaves EC sem uso no arquivo | Assinatura, propósito com confiança baixa | ECDH |
+| Par RSA de 1024 bits sem uso no arquivo | Assinatura, propósito com confiança baixa | Cifragem |
 
 As duas últimas linhas mostram que o palpite por arquivo do agentq também afirma um propósito sem evidência; a diferença é que ele marca o palpite com confiança baixa. Para a avaliação final, vale decidir se palpites de confiança baixa devem aparecer no relatório.
 
@@ -593,6 +611,7 @@ Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não co
 - AMI, A. S. et al. Why crypto-detectors fail: a systematic evaluation of cryptographic misuse detection techniques. In: *IEEE Symposium on Security and Privacy*, 2022. [arXiv:2107.07065](https://arxiv.org/abs/2107.07065).
 - ZHANG, Y. et al. Automatic detection of Java cryptographic API misuses: are we there yet? *IEEE Transactions on Software Engineering*, 2022.
 - JIA, S.; XU, B.; MA, Y.; NIU, Y.; LIU, L.; ZHA, D.; LIN, J. JScamd: an automated static taint analysis framework for detecting cryptographic API misuses in JavaScript. In: *35th USENIX Security Symposium*, 2026. p. 4921-4940. [Página do artigo](https://www.usenix.org/conference/usenixsecurity26/presentation/jia-shijie).
+- MOFFIE, M. et al. Cryptoscope: analyzing cryptographic usages in modern software. 2025. [arXiv:2503.19531](https://arxiv.org/abs/2503.19531).
 
 **Ferramentas e formatos**
 
@@ -602,6 +621,9 @@ Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não co
 - [tree-sitter](https://tree-sitter.github.io).
 - [qScan](https://github.com/quantakrypto/pqc-tools) (Dandelion Labs): código-fonte e documentos de validação (`docs/validation/detection-benchmark.md` e `recall-benchmark.md`) lidos no commit `6a81b55`; versão 0.12.0 executada em contêiner.
 - [pqcheck](https://github.com/Rafael-Ryu/pqcheck): documentação examinada, ferramenta não executada.
+- [pqc-migrator](https://github.com/arpitmittal2025/pqc-migrator): README, código de detecção e resultados publicados examinados no commit `d5bed93`; ferramenta não executada.
+- [cryptoscan](https://github.com/csnp/cryptoscan) (CSNP): README e parte do código examinados no commit `3f520ee`; ferramenta não executada.
+- [pqc-scan](https://github.com/sachhg/pqc-scan) (`f61a392`), [quantum-encryption-debt](https://github.com/jamiendreaj/quantum-encryption-debt) (`cdff0a8`), [Quantum-Migration-Toolkit](https://github.com/Savaid-Khan-Official/Quantum-Migration-Toolkit) (`177ac90`) e [qscan](https://github.com/EthanCratchley/qscan) de E. Cratchley (`8b73799`): examinado só o tratamento de pares de chaves em JS; não executados.
 - [QuantumShield](https://pypi.org/project/quantumshield-pqc/) e pqaudit: encontrados em busca, não examinados.
 - [Addressing post-quantum cryptography with CodeQL](https://github.blog/security/vulnerability-research/addressing-post-quantum-cryptography-with-codeql/) (GitHub, 2023).
 

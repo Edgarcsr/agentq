@@ -1,0 +1,14 @@
+[package]
+name = "mcp"
+description = "An MCP server, so AI agents can ask agentq about the cryptography in a project."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "agentq-mcp"
+path = "src/main.rs"
+
+[dependencies]
+engine.workspace = true
+serde_json.workspace = true
