@@ -34,7 +34,7 @@ pub fn detect(class: &str, name: &str, parameter: &Value) -> Option<Detection> {
             "DSA" => ("dsa", Purpose::Signature, size),
             "DH" | "DIFFIEHELLMAN" => ("dh", Purpose::KeyExchange, size),
             "EC" => (
-                "ecdsa",
+                "ec",
                 Purpose::Unknown,
                 size.or_else(|| parameter.as_str().and_then(names::curve_bits)),
             ),
@@ -68,11 +68,7 @@ pub fn detect(class: &str, name: &str, parameter: &Value) -> Option<Detection> {
         algorithm,
         purpose,
         key_size,
-        confidence: if name == "EC" {
-            Confidence::Medium
-        } else {
-            Confidence::High
-        },
+        confidence: Confidence::High,
         library: if class.starts_with("javax.crypto.") {
             "javax.crypto"
         } else {

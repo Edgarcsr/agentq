@@ -40,12 +40,9 @@ fn detection(
     }
 }
 
-/// Key generation shared by ECDSA and ECDH: the algorithm is a guess.
+/// Key generation shared by ECDSA and ECDH.
 fn ec_keygen(library: &'static str, key_size: Option<u32>) -> Detection {
-    Detection {
-        confidence: Confidence::Medium,
-        ..detection(library, "ecdsa", Purpose::Unknown, key_size)
-    }
+    detection(library, "ec", Purpose::Unknown, key_size)
 }
 
 fn hash(library: &'static str, name: &str) -> Vec<Detection> {

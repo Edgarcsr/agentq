@@ -30,8 +30,13 @@
 #                        not_approved  never approved, or not yet approved
 #                      It describes NIST policy, not cryptographic strength: RSA is
 #                      acceptable today even though it is quantum-vulnerable.
-#   purposes           key_exchange (also covers KEMs and key transport) | signature |
-#                      encryption | hash
+#   purposes           What the algorithm can be used for: key_exchange (also covers
+#                      KEMs and key transport) | signature | encryption | hash | mac |
+#                      key_derivation. The purpose of a key is inferred only among
+#                      these, so changing them changes the results.
+#   key_for            (optional) For an entry that is a kind of key and not an
+#                      algorithm (`ec`): ids of the algorithms that use it. A call that
+#                      names one of them shows what such a key is for.
 #   pqc_alternatives   Ids of the recommended replacements: post-quantum algorithms
 #                      for public-key entries, stronger classical algorithms for weak
 #                      symmetric ciphers and hashes.
@@ -84,6 +89,24 @@ disallow_after = 2035-12-31
 rationale_pt = "A segurança depende do problema do logaritmo discreto em corpo finito, que o algoritmo de Shor resolve em tempo polinomial."
 notes_pt = "O tráfego gravado pode ser decifrado depois (colher agora, decifrar depois), então a troca de chaves é o uso mais urgente de migrar. Prefira um esquema híbrido com ML-KEM durante a transição."
 references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 203"]
+
+# Creating an EC key does not say whether it is for ECDH or ECDSA.
+[[algorithm]]
+id = "ec"
+name = "EC key"
+family = "public_key"
+attack = "shor"
+nist_status = "acceptable"
+purposes = ["key_exchange", "signature"]
+key_for = ["ecdh", "ecdsa"]
+pqc_alternatives = ["ml-kem", "ml-dsa", "slh-dsa"]
+rationale = "An elliptic curve key can agree on secrets (ECDH) or sign (ECDSA). Both rest on the elliptic curve discrete logarithm problem, which Shor's algorithm solves in polynomial time."
+notes = "If the key agrees on secrets, harvest-now-decrypt-later applies and ML-KEM replaces it: a P-256 public key is 65 bytes (uncompressed); an ML-KEM-768 public key is 1184 bytes and its ciphertext 1088 bytes. If it signs, ML-DSA or SLH-DSA replaces it: signatures are about 64 bytes for P-256 versus 2420 to 4627 bytes for ML-DSA, and long-lived signatures (firmware, certificates) should migrate first."
+deprecate_after = 2030-12-31
+disallow_after = 2035-12-31
+rationale_pt = "Uma chave de curva elíptica pode estabelecer segredos (ECDH) ou assinar (ECDSA). Os dois usos dependem do problema do logaritmo discreto em curvas elípticas, que o algoritmo de Shor resolve em tempo polinomial."
+notes_pt = "Se a chave estabelece segredos, vale o risco de colher agora, decifrar depois, e o ML-KEM a substitui: uma chave pública P-256 tem 65 bytes (não comprimida); uma chave pública ML-KEM-768 tem 1184 bytes e o texto cifrado 1088 bytes. Se ela assina, o ML-DSA ou o SLH-DSA a substitui: as assinaturas têm cerca de 64 bytes no P-256, contra 2420 a 4627 bytes no ML-DSA, e as de longa duração (firmware, certificados) devem migrar primeiro."
+references = ["NIST IR 8547", "NIST SP 800-56A", "NIST FIPS 186-5", "NIST FIPS 203", "NIST FIPS 204", "NIST FIPS 205"]
 
 [[algorithm]]
 id = "ecdh"
@@ -319,7 +342,7 @@ name = "MD5"
 family = "hash"
 attack = "classical"
 nist_status = "not_approved"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "MD5 is broken classically: collisions are practical. That, not a quantum computer, is the reason to replace it."
 notes = "Replace with SHA-256 or SHA-3 irrespective of quantum computing."
@@ -333,7 +356,7 @@ name = "SHA-1"
 family = "hash"
 attack = "classical"
 nist_status = "deprecated"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "SHA-1 has practical classical collision attacks (SHAttered, 2017). That, not a quantum computer, is the reason to replace it."
 notes = "NIST retires SHA-1 by the end of 2030 (NIST IR 8547: deprecated for all remaining uses and disallowed in FIPS-validated modules after 2030). Replace with SHA-256 or SHA-3."
@@ -347,7 +370,7 @@ name = "SHA-256"
 family = "hash"
 attack = "grover"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = []
 rationale = "Grover's algorithm leaves about 128 bits of preimage resistance, and quantum collision search is not cheaper than classical."
 notes = "CNSA 2.0 requires SHA-384 or SHA-512 for national security systems."
@@ -361,7 +384,7 @@ name = "SHA-384"
 family = "hash"
 attack = "grover"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = []
 rationale = "A 384-bit output keeps a comfortable margin against Grover's algorithm."
 notes = "Meets CNSA 2.0."
@@ -375,7 +398,7 @@ name = "SHA-512"
 family = "hash"
 attack = "grover"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = []
 rationale = "A 512-bit output keeps a comfortable margin against Grover's algorithm."
 notes = "Meets CNSA 2.0."
@@ -389,7 +412,7 @@ name = "SHA-224"
 family = "hash"
 attack = "classical"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "A 224-bit output gives 112 bits of collision resistance, below the 128-bit level expected of new systems."
 notes = "The same applies to SHA-512/224 and SHA3-224 (see their entries). NIST has proposed retiring the 224-bit hash functions in the SP 800-131A Rev. 3 draft (October 2024), which had no final version as of NIST IR 8547 (October 2026). Replace with SHA-256 or longer."
@@ -403,7 +426,7 @@ name = "SHA-512/224"
 family = "hash"
 attack = "classical"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "A 224-bit output gives 112 bits of collision resistance, below the 128-bit level expected of new systems; NIST IR 8547 puts it below security category 1."
 notes = "A truncated SHA-512 variant with the same 224-bit output as SHA-224, so the retirement proposed in the SP 800-131A Rev. 3 draft applies to it too. Replace with SHA-256, SHA-512/256 or longer."
@@ -417,7 +440,7 @@ name = "SHA-3 (256 bits or more)"
 family = "hash"
 attack = "grover"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = []
 rationale = "SHA-3 variants with outputs of 256 bits or more keep adequate margin against Grover's algorithm."
 notes = "No migration needed for quantum reasons. SHA3-224 has its own entry, because it has only 112 bits of collision resistance."
@@ -431,7 +454,7 @@ name = "SHA3-224"
 family = "hash"
 attack = "classical"
 nist_status = "acceptable"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "A 224-bit output gives 112 bits of collision resistance, below the 128-bit level expected of new systems; NIST IR 8547 puts it below security category 1."
 notes = "Same situation as SHA-224 (see that entry), including the retirement proposed in the SP 800-131A Rev. 3 draft. Replace with SHA3-256 or longer."
@@ -445,7 +468,7 @@ name = "RIPEMD-160"
 family = "hash"
 attack = "classical"
 nist_status = "not_approved"
-purposes = ["hash"]
+purposes = ["hash", "mac", "key_derivation"]
 pqc_alternatives = ["sha2-256", "sha3"]
 rationale = "A 160-bit output gives only 80 bits of collision resistance."
 notes = "Not a NIST-approved hash. Replace with SHA-256 or SHA-3."

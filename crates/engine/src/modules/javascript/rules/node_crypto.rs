@@ -90,11 +90,8 @@ pub fn detect(site: &CallSite) -> Vec<Detection> {
                         .get("namedCurve")
                         .as_str()
                         .and_then(names::curve_bits);
-                    // ECDSA and ECDH share key generation, so the algorithm is a guess.
-                    vec![Detection {
-                        confidence: Confidence::Medium,
-                        ..detection("ecdsa", Purpose::Unknown, bits)
-                    }]
+                    // ECDSA and ECDH share key generation.
+                    vec![detection("ec", Purpose::Unknown, bits)]
                 }
                 Some("ed25519") => vec![detection("ed25519", Purpose::Signature, Some(256))],
                 Some("x25519") => vec![detection("x25519", Purpose::KeyExchange, Some(256))],

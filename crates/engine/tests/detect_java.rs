@@ -104,7 +104,7 @@ fn ec_named_parameters_and_existing_purpose_inference_are_reused() {
         agreement.init(pair.getPrivate());
     "#,
     );
-    assert_eq!(ids(&findings), ["ecdh", "ecdh"]);
+    assert_eq!(ids(&findings), ["ec", "ecdh"]);
     assert_eq!(findings[0].key_size, Some(384));
     assert_eq!(findings[0].purpose, Purpose::KeyExchange);
     // The key reaches `agreement.init` through `pair`.
@@ -184,7 +184,7 @@ fn an_operation_with_an_unresolved_algorithm_still_tells_the_purpose() {
         }
     "#,
     );
-    assert_eq!(ids(&findings), ["ecdsa"]);
+    assert_eq!(ids(&findings), ["ec"]);
     assert_eq!(findings[0].purpose, Purpose::Signature);
     assert_eq!(findings[0].purpose_confidence, Some(Confidence::Medium));
 }

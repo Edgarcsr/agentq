@@ -8,7 +8,7 @@ class Keys {
         rsa.initialize(2048);
         var dsa = KeyPairGenerator.getInstance("DSA"); // @expect dsa:signature
         dsa.initialize(2048);
-        var ec = KeyPairGenerator.getInstance("EC"); // @expect ecdh:key_exchange
+        var ec = KeyPairGenerator.getInstance("EC"); // @expect ec:key_exchange
         ec.initialize(new ECGenParameterSpec("secp256r1"));
         KeyAgreement.getInstance("ECDH"); // @expect ecdh:key_exchange
         KeyPairGenerator.getInstance("DiffieHellman"); // @expect dh:key_exchange

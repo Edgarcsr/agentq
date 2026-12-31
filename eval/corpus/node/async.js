@@ -10,7 +10,7 @@ crypto.generateKeyPair('rsa', { modulusLength: 2048 }, (err, pub, priv) => { // 
 // A promisified function is still the same function.
 const generate = promisify(crypto.generateKeyPair);
 async function sign() {
-  const { privateKey } = await generate('ec', { namedCurve: 'P-256' }); // @expect ecdsa:signature
+  const { privateKey } = await generate('ec', { namedCurve: 'P-256' }); // @expect ec:signature
   return crypto.sign(null, Buffer.from('x'), privateKey);
 }
 

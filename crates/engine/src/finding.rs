@@ -77,9 +77,9 @@ pub enum Confidence {
     /// `devDependencies` or `peerDependencies`, or found only in a lockfile (a
     /// dependency of a dependency).
     Low,
-    /// A call to a known API whose algorithm is a guess (e.g. ECDSA or ECDH for
-    /// an EC key) or is missing from the knowledge base. Also a package listed
-    /// under `dependencies` or `optionalDependencies`.
+    /// A call to a known API whose algorithm is a guess (e.g. ECDSA or DSA for
+    /// a DSS signature) or is missing from the knowledge base. Also a package
+    /// listed under `dependencies` or `optionalDependencies`.
     Medium,
     /// Explicit call to a known cryptographic API.
     High,
@@ -102,8 +102,10 @@ pub struct Finding {
     pub purpose: Purpose,
     /// How sure the analyzer is of `purpose`: `High` when the call or the
     /// package itself states it, `Medium` when a call that receives the key
-    /// shows it, `Low` when it is a guess from the rest of the file. `None`
-    /// when the purpose is unknown, and in scans saved before this was recorded.
+    /// shows it, `Low` when it is a guess from the rest of the file. An
+    /// algorithm with a single purpose gives it the certainty of `confidence`.
+    /// `None` when the purpose is unknown, and in scans saved before this was
+    /// recorded.
     #[serde(default)]
     pub purpose_confidence: Option<Confidence>,
     /// Key or modulus size in bits, when it can be read from the code.

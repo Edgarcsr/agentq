@@ -77,10 +77,7 @@ fn elliptic(site: &CallSite, path: &[&str]) -> Vec<Detection> {
         ["ec"] => {
             let bits = site.arg(0).as_str().and_then(names::curve_bits);
             // The same curve object signs (ECDSA) and agrees on keys (ECDH).
-            vec![Detection {
-                confidence: Confidence::Medium,
-                ..detection("elliptic", "ecdsa", Purpose::Unknown, bits)
-            }]
+            vec![detection("elliptic", "ec", Purpose::Unknown, bits)]
         }
         ["eddsa"] => vec![detection(
             "elliptic",
@@ -196,10 +193,7 @@ fn jsrsasign(site: &CallSite, path: &[&str]) -> Vec<Detection> {
         )],
         Some("EC") => {
             let bits = site.arg(1).as_str().and_then(names::curve_bits);
-            vec![Detection {
-                confidence: Confidence::Medium,
-                ..detection(LIB, "ecdsa", Purpose::Unknown, bits)
-            }]
+            vec![detection(LIB, "ec", Purpose::Unknown, bits)]
         }
         _ => vec![],
     }
@@ -229,10 +223,7 @@ fn openpgp(site: &CallSite, path: &[&str]) -> Vec<Detection> {
         ],
         Some("ecc") => {
             let bits = curve.and_then(names::curve_bits);
-            vec![Detection {
-                confidence: Confidence::Medium,
-                ..detection(LIB, "ecdsa", Purpose::Unknown, bits)
-            }]
+            vec![detection(LIB, "ec", Purpose::Unknown, bits)]
         }
         Some("curve25519" | "curve25519Legacy" | "ed25519") => vec![
             detection(LIB, "ed25519", Purpose::Signature, Some(256)),

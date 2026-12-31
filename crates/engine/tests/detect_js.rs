@@ -68,19 +68,21 @@ fn elliptic_curve_keys_report_curve_size() {
     assert_eq!(
         detect(source),
         vec![
-            found("ecdh", Purpose::KeyExchange, Some(384)),
+            found("ec", Purpose::KeyExchange, Some(384)),
             found("ecdh", Purpose::KeyExchange, Some(256)),
         ]
     );
 }
 
 #[test]
-fn ec_key_generation_is_reported_with_medium_confidence() {
+fn an_ec_key_pair_is_certain_but_names_neither_ecdsa_nor_ecdh() {
     let findings = JavaScriptAnalyzer.analyze(
         Path::new("a.js"),
         "require('crypto').generateKeyPairSync('ec', { namedCurve: 'P-256' });",
     );
-    assert_eq!(findings[0].confidence, Confidence::Medium);
+    assert_eq!(findings[0].algorithm, "ec");
+    assert_eq!(findings[0].confidence, Confidence::High);
+    assert_eq!(findings[0].purpose, Purpose::Unknown);
 }
 
 #[test]
@@ -423,8 +425,8 @@ fn constructors_of_node_rsa_and_elliptic() {
         detect(source),
         vec![
             found("rsa", Purpose::Unknown, Some(1024)),
-            found("ecdsa", Purpose::Unknown, Some(256)),
-            found("ecdsa", Purpose::Unknown, Some(384)),
+            found("ec", Purpose::Unknown, Some(256)),
+            found("ec", Purpose::Unknown, Some(384)),
             found("ed25519", Purpose::Signature, Some(256)),
         ]
     );
@@ -577,7 +579,7 @@ fn rsa_key_purpose_is_inferred_from_the_rest_of_the_file() {
 }
 
 #[test]
-fn ec_key_purpose_and_algorithm_are_inferred() {
+fn ec_key_purpose_is_inferred_and_the_algorithm_stays() {
     let key_exchange = "
         const crypto = require('crypto');
         const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -585,7 +587,7 @@ fn ec_key_purpose_and_algorithm_are_inferred() {
     ";
     assert_eq!(
         detect(key_exchange),
-        vec![found("ecdh", Purpose::KeyExchange, Some(256))]
+        vec![found("ec", Purpose::KeyExchange, Some(256))]
     );
 
     let signing = "
@@ -596,7 +598,7 @@ fn ec_key_purpose_and_algorithm_are_inferred() {
     assert_eq!(
         detect(signing),
         vec![
-            found("ecdsa", Purpose::Signature, Some(256)),
+            found("ec", Purpose::Signature, Some(256)),
             found("sha2-256", Purpose::Hash, None),
         ]
     );
@@ -775,11 +777,11 @@ fn jsrsasign_openpgp_and_libsodium() {
         detect(source),
         vec![
             found("rsa", Purpose::Unknown, Some(2048)),
-            found("ecdsa", Purpose::Unknown, Some(256)),
+            found("ec", Purpose::Unknown, Some(256)),
             found("rsa", Purpose::Unknown, Some(4096)),
             found("ed25519", Purpose::Signature, Some(256)),
             found("x25519", Purpose::KeyExchange, Some(256)),
-            found("ecdsa", Purpose::Unknown, Some(384)),
+            found("ec", Purpose::Unknown, Some(384)),
             found("ed25519", Purpose::Signature, Some(256)),
             found("x25519", Purpose::KeyExchange, Some(256)),
         ]
@@ -942,7 +944,7 @@ fn promisified_key_generation_is_detected_and_its_keys_are_followed() {
     ";
     assert_eq!(
         detect(source),
-        vec![found("ecdsa", Purpose::Signature, Some(256))]
+        vec![found("ec", Purpose::Signature, Some(256))]
     );
 }
 
@@ -1075,6 +1077,37 @@ fn a_suite_without_ecdhe_or_dhe_sends_the_session_key_under_rsa() {
             found("aes-256", Purpose::Encryption, None),
             found("sha1", Purpose::Mac, None),
         ]
+    );
+}
+
+#[test]
+fn an_rsa_key_given_to_a_tls_server_follows_the_cipher_suites() {
+    let key = |suites: &str| {
+        let source = format!(
+            "const https = require('https');
+             const crypto = require('crypto');
+             const {{ privateKey }} = crypto.generateKeyPairSync('rsa', {{ modulusLength: 2048 }});
+             https.createServer({{ key: privateKey, cert, ciphers: '{suites}' }}, handler);"
+        );
+        let key = JavaScriptAnalyzer
+            .analyze(Path::new("a.js"), &source)
+            .remove(0);
+        (key.purpose, key.purpose_confidence)
+    };
+    // ECDHE agrees on the session key, so the RSA key only signs.
+    assert_eq!(
+        key("ECDHE-RSA-AES128-GCM-SHA256"),
+        (Purpose::Signature, Some(Confidence::Medium))
+    );
+    // Without it, the session key is sent encrypted with the RSA key.
+    assert_eq!(
+        key("AES128-SHA"),
+        (Purpose::KeyExchange, Some(Confidence::Medium))
+    );
+    // The server accepts both, so the key can do either.
+    assert_eq!(
+        key("ECDHE-RSA-AES128-GCM-SHA256:AES128-SHA"),
+        (Purpose::Unknown, None)
     );
 }
 

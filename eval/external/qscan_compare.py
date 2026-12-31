@@ -30,8 +30,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 IMAGE = "agentq-qscan:0.12.0"
 
 # Public-key algorithms, by the family name both tools are mapped to.
-AGENTQ_FAMILY = {"rsa": "RSA", "dh": "DH", "ecdh": "EC", "ecdsa": "EC", "dsa": "DSA",
-                 "ed25519": "EdDSA", "ed448": "EdDSA", "x25519": "X25519", "x448": "X448"}
+AGENTQ_FAMILY = {"rsa": "RSA", "dh": "DH", "ec": "EC", "ecdh": "EC", "ecdsa": "EC",
+                 "dsa": "DSA", "ed25519": "EdDSA", "ed448": "EdDSA", "x25519": "X25519", "x448": "X448"}
 QSCAN_FAMILY = {"RSA": "RSA", "DH": "DH", "ECDH": "EC", "ECDSA": "EC", "DSA": "DSA",
                 "EdDSA": "EdDSA", "X25519": "X25519", "X448": "X448", "secp256k1": "EC"}
 # qScan's category, as an agentq purpose.

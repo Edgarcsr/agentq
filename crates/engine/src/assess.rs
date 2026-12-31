@@ -359,6 +359,19 @@ mod tests {
     }
 
     #[test]
+    fn ec_key_recommendation_depends_on_purpose() {
+        assert_eq!(ids(&assess_one("ec", Purpose::KeyExchange)), ["ml-kem"]);
+        assert_eq!(
+            ids(&assess_one("ec", Purpose::Signature)),
+            ["ml-dsa", "slh-dsa"]
+        );
+        assert_eq!(
+            ids(&assess_one("ec", Purpose::Unknown)),
+            ["ml-kem", "ml-dsa", "slh-dsa"]
+        );
+    }
+
+    #[test]
     fn unknown_purpose_lists_every_alternative_and_asks_for_review() {
         let a = assess_one("rsa", Purpose::Unknown);
         assert_eq!(a.urgency, Urgency::High);
@@ -373,7 +386,7 @@ mod tests {
     #[test]
     fn only_a_purpose_of_high_confidence_lowers_the_urgency() {
         let kb = KnowledgeBase::embedded();
-        for algorithm in ["rsa", "ecdsa"] {
+        for algorithm in ["rsa", "ec"] {
             let unknown = assess_one(algorithm, Purpose::Unknown);
             let mut signature = finding(algorithm, Purpose::Signature);
 

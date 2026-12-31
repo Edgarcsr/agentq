@@ -22,14 +22,14 @@ class KeyFlow {
     }
 
     void agree(String configured) throws Exception {
-        var generator = KeyPairGenerator.getInstance("EC"); // @expect ecdh:key_exchange
+        var generator = KeyPairGenerator.getInstance("EC"); // @expect ec:key_exchange
         KeyPair pair = generator.generateKeyPair();
         var agreement = KeyAgreement.getInstance(configured);
         agreement.init(pair.getPrivate());
     }
 
     void verify(PublicKey peer) throws Exception {
-        var generator = KeyPairGenerator.getInstance("EC"); // @expect ecdsa:signature
+        var generator = KeyPairGenerator.getInstance("EC"); // @expect ec:signature
         var verifier = Signature.getInstance("SHA256withECDSA"); // @expect ecdsa:signature
         verifier.initSign(generator.generateKeyPair().getPrivate());
     }

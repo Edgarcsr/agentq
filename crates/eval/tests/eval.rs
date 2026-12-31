@@ -1,3 +1,7 @@
+use engine::analysis::analyze_files;
+use engine::detect::scan_source_files;
+use engine::finding::Purpose;
+use engine::knowledge::KnowledgeBase;
 use eval::evaluate;
 use std::path::Path;
 
@@ -58,6 +62,24 @@ fn node_corpus_purposes_are_mostly_right() {
     let evaluation = evaluate(&corpus());
     assert!(evaluation.purpose_total >= 40);
     assert!(evaluation.purpose_correct * 100 >= evaluation.purpose_total * 90);
+}
+
+/// The rules and the knowledge base must agree on what each algorithm is for.
+#[test]
+fn every_reported_purpose_is_allowed_by_the_knowledge_base() {
+    let every_corpus = corpus().parent().unwrap().to_path_buf();
+    let findings = analyze_files(&scan_source_files(&every_corpus));
+    assert!(!findings.is_empty());
+    for finding in findings {
+        // `unrecognized` algorithms are not in the knowledge base.
+        let Some(algorithm) = KnowledgeBase::embedded().get(&finding.algorithm) else {
+            continue;
+        };
+        assert!(
+            finding.purpose == Purpose::Unknown || algorithm.purposes.contains(&finding.purpose),
+            "{finding:?}"
+        );
+    }
 }
 
 #[test]

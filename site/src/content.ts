@@ -107,7 +107,7 @@ const en: Content = {
       },
       {
         title: "Assess",
-        body: "Checks each use against a knowledge base of 28 algorithms: what breaks it (Shor, Grover or a classical weakness), how urgent it is, and which post-quantum algorithm fits its purpose.",
+        body: "Checks each use against a knowledge base of 34 algorithms: what breaks it (Shor, Grover or a classical weakness), how urgent it is, and which post-quantum algorithm fits its purpose.",
       },
       {
         title: "Report",
@@ -201,7 +201,7 @@ const pt: Content = {
       },
       {
         title: "Avaliação",
-        body: "Confronta cada uso com uma base de 28 algoritmos: o que o quebra (Shor, Grover ou fraqueza clássica), a urgência e o algoritmo pós-quântico adequado ao propósito.",
+        body: "Confronta cada uso com uma base de 34 algoritmos: o que o quebra (Shor, Grover ou fraqueza clássica), a urgência e o algoritmo pós-quântico adequado ao propósito.",
       },
       {
         title: "Relatório",

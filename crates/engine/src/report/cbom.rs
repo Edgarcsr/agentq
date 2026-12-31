@@ -54,7 +54,7 @@ fn classical_security(algorithm: &str, key_size: Option<u32>) -> Option<u32> {
             _ => 256,
         }),
         // Elliptic curves: half the field size.
-        "ecdsa" | "ecdh" | "ed25519" | "x25519" | "ed448" | "x448" => Some(bits / 2),
+        "ec" | "ecdsa" | "ecdh" | "ed25519" | "x25519" | "ed448" | "x448" => Some(bits / 2),
         id if id.starts_with("aes-") => Some(bits),
         _ => None,
     }
@@ -308,6 +308,7 @@ mod tests {
         assert_eq!(classical_security("rsa", Some(2048)), Some(112));
         assert_eq!(classical_security("rsa", Some(3072)), Some(128));
         assert_eq!(classical_security("ecdsa", Some(256)), Some(128));
+        assert_eq!(classical_security("ec", Some(256)), Some(128));
         assert_eq!(classical_security("aes-256", Some(256)), Some(256));
         assert_eq!(classical_security("md5", None), None);
         assert_eq!(quantum_level("rsa", &Attack::Shor, Some(2048)), Some(0));

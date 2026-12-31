@@ -6,7 +6,8 @@ so it is independent of agentq. It is downloaded at a pinned commit and not
 vendored here (Apache-2.0). Matching follows qScan's own recall benchmark
 (packages/core/test/recall.test.ts): per file, greedy multiset on the crypto
 family; a secp256k1 use counts when caught as ECDSA or ECDH; a finding that
-could not be classified counts for a non-structural family.
+could not be classified counts for a non-structural family. agentq reports an EC
+key pair as `ec`, which counts as either ECDSA, ECDH or secp256k1.
 
 Usage: python3 eval/external/qscan_recall.py [js|python] [corpus_dir]
 Needs the GitHub CLI (`gh`) to download the corpus, and runs agentq through
@@ -18,8 +19,10 @@ REPO = "quantakrypto/pqc-tools"
 COMMIT = "6a81b5537eae"
 BASE = "packages/core/test/benchmark/"
 
-FAMILY = {"rsa": "RSA", "dh": "DH", "ecdh": "ECDH", "ecdsa": "ECDSA", "dsa": "DSA",
-          "ed25519": "EDDSA", "ed448": "EDDSA", "x25519": "X25519", "x448": "X448"}
+FAMILY = {"rsa": "RSA", "dh": "DH", "ec": "EC", "ecdh": "ECDH", "ecdsa": "ECDSA",
+          "dsa": "DSA", "ed25519": "EDDSA", "ed448": "EDDSA", "x25519": "X25519", "x448": "X448"}
+# Families that also count for a label, tried in order after an exact match.
+SIBLINGS = {"ECDSA": ("EC",), "ECDH": ("EC",), "SECP256K1": ("ECDSA", "ECDH", "EC")}
 # TLS configuration, SSH keys and dependency manifests: out of agentq's scope.
 STRUCTURAL = {"TLS", "SSH", "DEP"}
 
@@ -74,8 +77,8 @@ def main():
             if e["family"] in pool:
                 pool.remove(e["family"]); ok[i] = True
         for i, e in enumerate(expected):
-            if not ok[i] and e["family"] == "SECP256K1":
-                for sibling in ("ECDSA", "ECDH"):
+            if not ok[i]:
+                for sibling in SIBLINGS.get(e["family"], ()):
                     if sibling in pool:
                         pool.remove(sibling); ok[i] = True; break
         for i, e in enumerate(expected):

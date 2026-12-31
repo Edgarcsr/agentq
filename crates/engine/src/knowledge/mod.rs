@@ -38,7 +38,13 @@ pub struct Algorithm {
     pub family: Family,
     pub attack: Attack,
     pub nist_status: NistStatus,
+    /// What the algorithm can be used for. The purpose of a key is inferred
+    /// only among these.
     pub purposes: Vec<Purpose>,
+    /// For an entry that is a kind of key and not an algorithm (`ec`): ids of
+    /// the algorithms that use it.
+    #[serde(default)]
+    pub key_for: Vec<String>,
     /// Ids of algorithms that can replace this one.
     pub pqc_alternatives: Vec<String>,
     pub rationale: String,
@@ -120,7 +126,8 @@ impl KnowledgeBase {
         &self.algorithms
     }
 
-    /// Checks that ids are unique and every alternative points to an existing entry.
+    /// Checks that ids are unique, that every alternative points to an existing
+    /// entry, and that a key has every purpose of the algorithms that use it.
     pub fn validate(&self) -> Result<(), String> {
         let mut seen = HashSet::new();
         for algorithm in &self.algorithms {
@@ -134,6 +141,18 @@ impl KnowledgeBase {
                     return Err(format!(
                         "`{}` lists unknown alternative `{}`",
                         algorithm.id, alternative
+                    ));
+                }
+            }
+            for id in &algorithm.key_for {
+                let Some(user) = self.get(id) else {
+                    return Err(format!("`{}` is a key for unknown `{id}`", algorithm.id));
+                };
+                let missing = |purpose: &&Purpose| !algorithm.purposes.contains(purpose);
+                if let Some(purpose) = user.purposes.iter().find(missing) {
+                    return Err(format!(
+                        "`{}` is a key for `{id}` but does not list the purpose {purpose:?}",
+                        algorithm.id
                     ));
                 }
             }
@@ -156,7 +175,9 @@ mod tests {
     #[test]
     fn public_key_algorithms_are_broken_by_shor() {
         let kb = KnowledgeBase::embedded();
-        for id in ["rsa", "dh", "ecdh", "x25519", "dsa", "ecdsa", "ed25519"] {
+        for id in [
+            "rsa", "dh", "ec", "ecdh", "x25519", "dsa", "ecdsa", "ed25519",
+        ] {
             let algorithm = kb.get(id).unwrap_or_else(|| panic!("missing `{id}`"));
             assert_eq!(algorithm.attack, Attack::Shor, "{id}");
             assert!(!algorithm.pqc_alternatives.is_empty(), "{id}");
@@ -166,7 +187,7 @@ mod tests {
     #[test]
     fn nist_ir_8547_dates_are_read() {
         let kb = KnowledgeBase::embedded();
-        for id in ["rsa", "dh", "ecdh", "ecdsa", "ed25519", "ed448"] {
+        for id in ["rsa", "dh", "ec", "ecdh", "ecdsa", "ed25519", "ed448"] {
             let algorithm = kb.get(id).unwrap();
             assert_eq!(algorithm.nist_status, NistStatus::Acceptable, "{id}");
             let deprecate = algorithm.deprecate_after.expect(id);
@@ -242,6 +263,36 @@ references = []
                 .validate()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn validation_rejects_a_key_that_does_not_match_its_algorithms() {
+        let entry = |id: &str, purposes: &str, key_for: &str| {
+            format!(
+                r#"[[algorithm]]
+id = "{id}"
+name = "x"
+family = "public_key"
+attack = "shor"
+nist_status = "acceptable"
+purposes = [{purposes}]
+key_for = [{key_for}]
+pqc_alternatives = []
+rationale = ""
+notes = ""
+references = []
+"#
+            )
+        };
+        let signer = entry("signer", "\"signature\"", "");
+        let validate = |key: String| {
+            KnowledgeBase::parse(&format!("version = \"t\"\n{signer}{key}"))
+                .unwrap()
+                .validate()
+        };
+        assert!(validate(entry("key", "\"signature\"", "\"signer\"")).is_ok());
+        assert!(validate(entry("key", "\"encryption\"", "\"signer\"")).is_err());
+        assert!(validate(entry("key", "\"signature\"", "\"missing\"")).is_err());
     }
 
     #[test]

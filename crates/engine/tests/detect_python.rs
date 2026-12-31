@@ -186,7 +186,7 @@ fn migrated_python_fixtures_cover_crypto_non_crypto_and_reassignment() {
         detect(&fixture("crypto_usage.py")),
         vec![
             found("rsa", Purpose::Signature, Some(2048)),
-            found("ecdh", Purpose::KeyExchange, None),
+            found("ec", Purpose::KeyExchange, None),
         ]
     );
     assert!(detect(&fixture("no_crypto.py")).is_empty());
@@ -205,7 +205,7 @@ shared = private.exchange(ec.ECDH(), peer)
 ";
     assert_eq!(
         detect(source),
-        vec![found("ecdh", Purpose::KeyExchange, Some(384))]
+        vec![found("ec", Purpose::KeyExchange, Some(384))]
     );
 
     let signing = "
@@ -214,10 +214,7 @@ private = ec.generate_private_key(curve=ec.SECP256R1())
 private.sign(data, ec.ECDSA(hashes.SHA256()))
 ";
     let findings = detect(signing);
-    assert_eq!(
-        findings,
-        vec![found("ecdsa", Purpose::Signature, Some(256))]
-    );
+    assert_eq!(findings, vec![found("ec", Purpose::Signature, Some(256))]);
 }
 
 #[test]
