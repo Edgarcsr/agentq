@@ -5,7 +5,8 @@
 //! Unlike SARIF, this is an inventory: safe and post-quantum uses are listed
 //! too, because knowing what is already migrated is part of the answer.
 
-use super::{Report, urgency_name};
+use super::{Report, names, urgency_name};
+use crate::assess::{Assessment, Recommendation, group_by_purpose};
 use crate::finding::{Finding, Purpose};
 use crate::knowledge::{Attack, Family, KnowledgeBase};
 use serde_json::{Value, json};
@@ -132,13 +133,49 @@ fn occurrence(root: &str, finding: &Finding) -> Value {
     })
 }
 
+/// `agentq:replaceWith` with the alternatives of every finding of a component,
+/// the ones that fit its purpose first. When they are not all for the same
+/// purposes, one more property for each purpose tells them apart, such as
+/// `agentq:replaceWith:signature`.
+fn replace_with(findings: &[&Assessment]) -> Vec<Value> {
+    let mut all: Vec<Recommendation> = Vec::new();
+    for option in findings.iter().flat_map(|a| &a.recommendations) {
+        if !all.iter().any(|seen| seen.id == option.id) {
+            all.push(option.clone());
+        }
+    }
+    let purpose = findings
+        .first()
+        .map_or(Purpose::Unknown, |a| a.finding.purpose);
+    let groups = group_by_purpose(&all, purpose);
+    if groups.is_empty() {
+        return vec![];
+    }
+    let property = |name: String, options: &[&Recommendation]| json!({ "name": name, "value": names(options) });
+    let mut sorted: Vec<&Recommendation> = Vec::new();
+    for option in groups.iter().flat_map(|group| &group.options) {
+        if !sorted.contains(option) {
+            sorted.push(option);
+        }
+    }
+    let mut properties = vec![property("agentq:replaceWith".into(), &sorted)];
+    if groups.len() > 1 {
+        for group in &groups {
+            let key = json!(group.only_for.unwrap_or(purpose));
+            let name = format!("agentq:replaceWith:{}", key.as_str().unwrap_or_default());
+            properties.push(property(name, &group.options));
+        }
+    }
+    properties
+}
+
 pub fn render(report: &Report) -> String {
     let knowledge = KnowledgeBase::embedded();
     let root = report.root.as_str();
 
     // One asset per algorithm, key size and use.
     type Key = (String, Option<u32>, &'static str);
-    let mut assets: BTreeMap<Key, Vec<&crate::assess::Assessment>> = BTreeMap::new();
+    let mut assets: BTreeMap<Key, Vec<&Assessment>> = BTreeMap::new();
     for assessment in report.sorted_assessments() {
         let finding = &assessment.finding;
         assets
@@ -183,13 +220,7 @@ pub fn render(report: &Report) -> String {
                 json!({ "name": "agentq:nistStatus", "value": super::nist_status_name(first.nist_status) }),
                 json!({ "name": "agentq:urgency", "value": urgency_name(urgency) }),
             ];
-            let alternatives = super::recommendation_names(first);
-            if !alternatives.is_empty() {
-                component_properties.push(json!({
-                    "name": "agentq:replaceWith",
-                    "value": alternatives.join(", "),
-                }));
-            }
+            component_properties.extend(replace_with(group));
             json!({
                 "type": "cryptographic-asset",
                 "bom-ref": reference,
@@ -235,6 +266,8 @@ pub fn render(report: &Report) -> String {
 mod tests {
     use super::super::fixtures;
     use super::*;
+    use crate::finding::Confidence;
+    use crate::i18n::Lang;
 
     fn cbom() -> Value {
         let files = fixtures::files();
@@ -283,6 +316,38 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn a_component_has_the_alternatives_of_all_its_findings() {
+        let rsa = |purpose, confidence| fixtures::rsa_key(purpose, confidence, Lang::En);
+        let properties = |findings: &[&Assessment]| -> Vec<(String, String)> {
+            let text = |value: &Value| value.as_str().unwrap().to_string();
+            replace_with(findings)
+                .iter()
+                .map(|p| (text(&p["name"]), text(&p["value"])))
+                .collect()
+        };
+        let row = |name: &str, value: &str| (name.to_string(), value.to_string());
+        const KEM: &str = "ML-KEM (CRYSTALS-Kyber)";
+        const SIGN: &str = "ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)";
+
+        let stated = rsa(Purpose::Signature, Some(Confidence::High));
+        assert_eq!(properties(&[&stated]), [row("agentq:replaceWith", SIGN)]);
+
+        // Another signature key of the same size, but its purpose is a guess.
+        let guessed = rsa(Purpose::Signature, Some(Confidence::Low));
+        for findings in [[&stated, &guessed], [&guessed, &stated]] {
+            assert_eq!(
+                properties(&findings),
+                [
+                    row("agentq:replaceWith", &format!("{SIGN}, {KEM}")),
+                    row("agentq:replaceWith:signature", SIGN),
+                    row("agentq:replaceWith:key_exchange", KEM),
+                    row("agentq:replaceWith:encryption", KEM),
+                ]
             );
         }
     }

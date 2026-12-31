@@ -480,9 +480,24 @@ fn detail_lines(a: &Assessment, root: &str, lang: Lang) -> Vec<Line<'static>> {
 
     if !a.recommendations.is_empty() {
         lines.push(Line::raw(""));
-        lines.push(heading(t.h_replace));
-        for recommendation in &a.recommendations {
-            lines.push(bullet(&recommendation.name));
+        let groups = a.replacements();
+        let labels = lang.replace_with(&groups, Some(finding));
+        for (index, (label, group)) in labels.iter().zip(&groups).enumerate() {
+            // One section: the other purposes go under the same heading.
+            lines.push(if index == 0 {
+                heading(label)
+            } else {
+                Line::from(Span::styled(format!("  {label}:"), Style::new().fg(MUTED)))
+            });
+            // The ones that fit an uncertain purpose stand out from the others.
+            let suggested = groups.len() > 1 && group.only_for.is_none();
+            for option in &group.options {
+                lines.push(if suggested {
+                    bullet(&option.name).patch_style(Modifier::BOLD)
+                } else {
+                    bullet(&option.name)
+                });
+            }
         }
         let mut seen: Vec<&str> = Vec::new();
         for recommendation in &a.recommendations {

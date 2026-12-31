@@ -36,8 +36,11 @@ QSCAN_FAMILY = {"RSA": "RSA", "DH": "DH", "ECDH": "EC", "ECDSA": "EC", "DSA": "D
                 "EdDSA": "EdDSA", "X25519": "X25519", "X448": "X448", "secp256k1": "EC"}
 # qScan's category, as an agentq purpose.
 QSCAN_PURPOSE = {"kem": "encryption", "key-exchange": "key_exchange", "signature": "signature"}
-# What decides the replacement: a key encapsulation mechanism or a signature scheme.
+# The right replacement for a purpose: a key encapsulation mechanism or a signature
+# scheme. qScan names one per category, so its answer is read from this table too.
 REPLACEMENT = {"key_exchange": "ML-KEM", "encryption": "ML-KEM", "signature": "ML-DSA"}
+# agentq's answer is what it recommends for the purpose it reports.
+AGENTQ_REPLACEMENT = {"ml-kem": "ML-KEM", "ml-dsa": "ML-DSA"}
 
 MARKER = re.compile(r"\s*// @expect.*$")
 PROBE_NOTE = re.compile(r"\s*// L\d+.*$")
@@ -70,8 +73,12 @@ def run_agentq(path):
         finding = item["finding"]
         family = AGENTQ_FAMILY.get(finding["algorithm"])
         if family:
+            # Alternatives for other purposes are listed too, but not as the answer.
+            replacements = {AGENTQ_REPLACEMENT[option["id"]] for option in item["recommendations"]
+                            if finding["purpose"] in option["purposes"]
+                            and option["id"] in AGENTQ_REPLACEMENT}
             hits[(os.path.basename(finding["file"]), finding["line"])].append(
-                (family, finding["purpose"], finding["snippet"]))
+                (family, finding["purpose"], replacements))
     return hits
 
 
@@ -92,7 +99,7 @@ def run_qscan(path):
         family = QSCAN_FAMILY.get(finding.get("algorithm"), "?")
         purpose = QSCAN_PURPOSE.get(finding.get("category"), "unknown")
         hits[(os.path.basename(location.get("file", "")), location.get("line"))].append(
-            (family, purpose, finding.get("ruleId", "")))
+            (family, purpose, {REPLACEMENT[purpose]} if purpose in REPLACEMENT else set()))
     return hits
 
 
@@ -118,7 +125,7 @@ def score(expectations, hits):
             purpose_total += 1
             if purpose in claimed:
                 purpose_right += 1
-            if any(REPLACEMENT[c] == REPLACEMENT[purpose] for c in claimed):
+            if any(REPLACEMENT[purpose] in h[2] for h in found):
                 replacement_right += 1
         elif purpose == "unknown" and found:
             unknown_total += 1

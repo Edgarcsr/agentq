@@ -166,6 +166,20 @@ impl KnowledgeBase {
                     .iter()
                     .any(|alternative| alternative.replaces(algorithm, **purpose))
             };
+            // The reports list the alternatives by purpose, so one without any
+            // would never be shown.
+            let useless = |alternative: &&&Algorithm| {
+                !algorithm
+                    .purposes
+                    .iter()
+                    .any(|purpose| alternative.replaces(algorithm, *purpose))
+            };
+            if let Some(alternative) = alternatives.iter().find(useless) {
+                return Err(format!(
+                    "`{}` covers no purpose of `{}`",
+                    alternative.id, algorithm.id
+                ));
+            }
             if !alternatives.is_empty()
                 && let Some(purpose) = algorithm.purposes.iter().find(uncovered)
             {
@@ -308,7 +322,7 @@ references = []
     }
 
     #[test]
-    fn validation_rejects_a_purpose_that_no_alternative_covers() {
+    fn validation_matches_purposes_and_alternatives() {
         let entry = |id: &str, family: &str, purposes: &str, alternatives: &str| {
             format!(
                 r#"[[algorithm]]
@@ -327,6 +341,7 @@ references = []
         };
         let kem = entry("kem", "pqc", "\"key_exchange\"", "");
         let signer = entry("signer", "pqc", "\"signature\"", "");
+        let hash = entry("digest", "hash", "\"hash\"", "");
         let validate = |alternatives: &str| {
             let old = entry(
                 "old",
@@ -334,13 +349,16 @@ references = []
                 "\"encryption\", \"signature\"",
                 alternatives,
             );
-            KnowledgeBase::parse(&format!("version = \"t\"\n{kem}{signer}{old}"))
+            KnowledgeBase::parse(&format!("version = \"t\"\n{kem}{signer}{hash}{old}"))
                 .unwrap()
                 .validate()
         };
         assert!(validate("\"kem\", \"signer\"").is_ok());
         assert!(validate("\"signer\"").unwrap_err().contains("Encryption"));
         assert!(validate("\"kem\"").unwrap_err().contains("Signature"));
+        // And an alternative has to be for something.
+        let error = validate("\"kem\", \"signer\", \"digest\"").unwrap_err();
+        assert_eq!(error, "`digest` covers no purpose of `old`");
         // An entry that needs no replacement lists none.
         assert!(validate("").is_ok());
     }

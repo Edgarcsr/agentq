@@ -39,7 +39,9 @@
 #                      names one of them shows what such a key is for.
 #   pqc_alternatives   Ids of the recommended replacements: post-quantum algorithms
 #                      for public-key entries, stronger classical algorithms for weak
-#                      symmetric ciphers and hashes.
+#                      symmetric ciphers and hashes. When there are any, each purpose
+#                      of the entry needs at least one; a post-quantum key_exchange
+#                      entry also covers public-key encryption.
 #   rationale, notes   Explanation in English; rationale_pt and notes_pt in Portuguese.
 #   deprecate_after    (optional) Date after which NIST IR 8547 deprecates the
 #                      algorithm; any policy date sets a low urgency floor.

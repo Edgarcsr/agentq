@@ -4,7 +4,7 @@
 //! expanded by a macro into a struct and one constant per language, so a
 //! message that is missing in a language does not compile.
 
-use crate::assess::Urgency;
+use crate::assess::{Replacements, Urgency};
 use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::knowledge::Attack;
 use std::fmt::Display;
@@ -102,6 +102,35 @@ impl Lang {
                 ("confidence", &self.confidence(confidence).to_lowercase()),
             ],
         )
+    }
+
+    /// The label of each of `groups`. They are read as one list, so only the
+    /// first says "Replace with": "Replace with (signature, inferred)", then
+    /// "If used for encryption". `finding` is the use they are for, if any.
+    pub fn replace_with(self, groups: &[Replacements], finding: Option<&Finding>) -> Vec<String> {
+        let t = self.t();
+        let label = |(index, group): (usize, &Replacements)| {
+            if let Some(purpose) = group.only_for {
+                let template = if index == 0 {
+                    t.replace_with_if
+                } else {
+                    t.if_used_for
+                };
+                return fill(template, &[("purpose", &self.purpose(purpose))]);
+            }
+            match finding {
+                Some(finding) if groups.len() > 1 => {
+                    let purpose = self.purpose(finding.purpose);
+                    if finding.inferred_purpose().is_some() {
+                        format!("{} ({purpose}, {})", t.replace_with, t.inferred)
+                    } else {
+                        format!("{} ({purpose})", t.replace_with)
+                    }
+                }
+                _ => t.replace_with.to_string(),
+            }
+        };
+        groups.iter().enumerate().map(label).collect()
     }
 
     /// Lowercase name of an urgency, as in "high".
@@ -250,6 +279,8 @@ texts! {
         "Uma chave de {bits} bits já está abaixo do mínimo de 2048 bits para a segurança clássica (NIST SP 800-131A); troque-a independentemente do cronograma quântico.";
     advice_unknown_purpose: "The purpose of this key could not be determined; check how it is used to choose between a key encapsulation mechanism (ML-KEM) and a signature scheme (ML-DSA).",
         "Não foi possível determinar para que serve esta chave; veja como ela é usada para escolher entre um mecanismo de encapsulamento de chaves (ML-KEM) e um esquema de assinatura (ML-DSA).";
+    advice_uncertain_purpose: "The purpose of this key is not certain; confirm how it is used before choosing the replacement.",
+        "O propósito desta chave não é certo; confirme como ela é usada antes de escolher o substituto.";
 
     // --- text and Markdown reports ---
     report_title: "agentq report for {root}", "Relatório do agentq para {root}";
@@ -266,6 +297,9 @@ texts! {
     purpose_inferred_label: "purpose inferred", "inferência do propósito";
     why: "Why", "Por quê";
     replace_with: "Replace with", "Substituir por";
+    replace_with_if: "Replace with, if used for {purpose}", "Substituir por, se usado para {purpose}";
+    if_used_for: "If used for {purpose}", "Se usado para {purpose}";
+    inferred: "inferred", "inferido";
     implementations: "Implementations", "Implementações";
     note: "Note", "Nota";
     md_title: "agentq report", "Relatório do agentq";
@@ -309,7 +343,6 @@ texts! {
     label_location: "Location", "Local";
     h_code: "Code", "Código";
     h_why: "Why it matters", "Por que importa";
-    h_replace: "Replace with", "Substituir por";
     h_implementations: "Implementations", "Implementações";
     h_advice: "Advice", "Conselhos";
     footer_uses: "{n} use(s)", "{n} uso(s)";
@@ -539,6 +572,8 @@ mod tests {
         let pairs = [
             (EN.purpose_stated, PT_BR.purpose_stated),
             (EN.purpose_inferred, PT_BR.purpose_inferred),
+            (EN.replace_with_if, PT_BR.replace_with_if),
+            (EN.if_used_for, PT_BR.if_used_for),
             (EN.report_title, PT_BR.report_title),
             (EN.report_kb, PT_BR.report_kb),
             (EN.report_files_detected, PT_BR.report_files_detected),
@@ -594,6 +629,48 @@ mod tests {
         assert_eq!(Lang::En.purpose_of(&finding), "signature");
         finding.purpose = Purpose::Unknown;
         assert_eq!(Lang::En.purpose_of(&finding), "unknown");
+    }
+
+    #[test]
+    fn only_the_first_group_of_alternatives_says_replace_with() {
+        use Purpose::{Encryption, Signature};
+        let labels = |purpose, confidence, lang: Lang| {
+            let key = crate::report::fixtures::rsa_key(purpose, confidence, lang);
+            lang.replace_with(&key.replacements(), Some(&key.finding))
+        };
+        assert_eq!(
+            labels(Signature, Some(Confidence::High), Lang::En),
+            ["Replace with"]
+        );
+        assert_eq!(
+            labels(Signature, Some(Confidence::Medium), Lang::En),
+            [
+                "Replace with (signature, inferred)",
+                "If used for key exchange",
+                "If used for encryption"
+            ]
+        );
+        assert_eq!(
+            labels(Encryption, Some(Confidence::Low), Lang::PtBr),
+            [
+                "Substituir por (cifragem, inferido)",
+                "Se usado para troca de chaves",
+                "Se usado para assinatura"
+            ]
+        );
+        // Nothing says how sure the purpose is, so it is not called inferred.
+        assert_eq!(
+            labels(Signature, None, Lang::En)[0],
+            "Replace with (signature)"
+        );
+        assert_eq!(
+            labels(Purpose::Unknown, None, Lang::En),
+            [
+                "Replace with, if used for key exchange",
+                "If used for encryption",
+                "If used for signature"
+            ]
+        );
     }
 
     #[test]
