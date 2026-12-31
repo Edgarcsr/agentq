@@ -15,6 +15,7 @@
 
 mod app;
 mod browser;
+mod history;
 mod loading;
 mod logo;
 mod menu;
@@ -30,8 +31,9 @@ pub use ui::set_nerd_font;
 use browser::Action;
 use engine::analysis::{Analysis, analyze_directory};
 use engine::finding::Confidence;
-use engine::i18n::Lang;
+use engine::i18n::{Lang, fill};
 use engine::knowledge::KnowledgeBase;
+use history::{Action as HistoryAction, History};
 use logo::Logo;
 use menu::{Action as MenuAction, Menu};
 use planner::{Action as PlannerAction, Planner};
@@ -45,13 +47,14 @@ use ratatui::crossterm::execute;
 use settings::{Action as SettingsAction, SettingsScreen};
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 use store::config::Settings;
 use store::recents::Recents;
 use store::schedule::Schedules;
-use store::snapshot::Snapshot;
+use store::snapshot::{Entry, Snapshot, Trigger};
 
 /// Something that happened.
 pub enum Msg {
@@ -76,8 +79,22 @@ pub enum Msg {
     /// A scheduled scan finished; its numbers are already in the history.
     ScheduledDone {
         path: PathBuf,
-        uses: usize,
+        /// `None` when the folder is gone and nothing was scanned.
+        uses: Option<usize>,
     },
+    /// The list of saved scans was read.
+    HistoryLoaded(Vec<Entry>),
+    /// The saved scan the user asked for, or why it could not be opened.
+    SnapshotOpened(Result<Box<Snapshot>, NotOpened>),
+}
+
+/// Why a saved scan could not be opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotOpened {
+    /// Its file was deleted since the list was read.
+    Gone,
+    /// Its file is there, in a format this version does not read.
+    Unreadable,
 }
 
 /// Work the runtime must do for the interface.
@@ -92,6 +109,12 @@ pub enum Cmd {
     /// Analyze a folder whose scheduled time came, without leaving the screen,
     /// and record how it went in the history.
     ScheduledScan { path: PathBuf, lang: Lang },
+    /// Keep a scan the user ran in the history.
+    SaveSnapshot(Box<Snapshot>),
+    /// Read the list of saved scans; answered by [`Msg::HistoryLoaded`].
+    LoadHistory,
+    /// Read one saved scan; answered by [`Msg::SnapshotOpened`].
+    OpenSnapshot { path: PathBuf, taken_at: u64 },
 }
 
 /// The screen being shown.
@@ -102,6 +125,8 @@ enum Screen {
     Settings(SettingsScreen),
     /// The scans planned for later.
     Planner(Planner),
+    /// The scans made before.
+    History(History),
     /// Choosing the project to analyze.
     Browse(Browser),
     /// Waiting for the analysis of a folder.
@@ -204,7 +229,7 @@ impl Tui {
     pub fn is_animated(&self) -> bool {
         matches!(
             self.screen,
-            Screen::Menu(_) | Screen::Settings(_) | Screen::Planner(_)
+            Screen::Menu(_) | Screen::Settings(_) | Screen::Planner(_) | Screen::History(_)
         ) || self.is_busy()
     }
 
@@ -227,7 +252,10 @@ impl Tui {
                     _ => {}
                 }
                 // Only the screens that tick on their own look at the clock.
-                if matches!(self.screen, Screen::Menu(_) | Screen::Planner(_)) {
+                if matches!(
+                    self.screen,
+                    Screen::Menu(_) | Screen::Planner(_) | Screen::History(_)
+                ) {
                     self.run_due(unix_now());
                 }
             }
@@ -238,16 +266,27 @@ impl Tui {
                 analysis,
             } => self.on_scanned(id, path, lang, analysis),
             Msg::ScheduledDone { path, uses } => {
-                if let Screen::Planner(planner) = &mut self.screen {
-                    planner.notice = Some(engine::i18n::fill(
-                        self.lang.t().sched_ran,
-                        &[
-                            ("project", &store::recents::project_name(&path)),
-                            ("uses", &uses),
-                        ],
-                    ));
+                let project = store::recents::project_name(&path);
+                let t = self.lang.t();
+                let notice = match uses {
+                    Some(uses) => fill(t.sched_ran, &[("project", &project), ("uses", &uses)]),
+                    None => fill(t.sched_skipped, &[("project", &project)]),
+                };
+                match &mut self.screen {
+                    Screen::Planner(planner) => planner.notice = Some(notice),
+                    Screen::History(history) => {
+                        history.notice = Some(notice);
+                        self.outbox.push(Cmd::LoadHistory);
+                    }
+                    _ => {}
                 }
             }
+            Msg::HistoryLoaded(entries) => {
+                if let Screen::History(history) = &mut self.screen {
+                    history.set_entries(entries);
+                }
+            }
+            Msg::SnapshotOpened(snapshot) => self.on_snapshot(snapshot),
         }
     }
 
@@ -255,6 +294,9 @@ impl Tui {
     /// on screen and are replaced when it finishes; otherwise a loading screen
     /// is shown.
     fn scan(&mut self, path: PathBuf, rescan: bool) {
+        // The history files a project under its path, so there must be only
+        // one way to write it, the same one the desktop app uses.
+        let path = path.canonicalize().unwrap_or(path);
         self.next_scan += 1;
         let id = self.next_scan;
         self.pending = Some(id);
@@ -274,6 +316,10 @@ impl Tui {
             return; // cancelled, or superseded by a newer scan
         }
         self.pending = None;
+        // Only a scan that was waited for is kept: a cancelled one is not.
+        let snapshot =
+            Snapshot::from_analysis(&path, &analysis, scanned_in, unix_now(), Trigger::Manual);
+        self.outbox.push(Cmd::SaveSnapshot(Box::new(snapshot)));
         if let Screen::Results(app) = &mut self.screen
             && app.scanning
         {
@@ -313,6 +359,49 @@ impl Tui {
         self.screen = Screen::Menu(Menu::new(self.logo));
     }
 
+    /// Shows the saved scans, on `focus` when coming back from it.
+    fn open_history(&mut self, focus: Option<(PathBuf, u64)>) {
+        self.pending = None;
+        self.screen = Screen::History(History::new(focus));
+        self.outbox.push(Cmd::LoadHistory);
+    }
+
+    /// Shows a saved scan, unless the user has left the history meanwhile.
+    fn on_snapshot(&mut self, snapshot: Result<Box<Snapshot>, NotOpened>) {
+        let Screen::History(history) = &mut self.screen else {
+            return;
+        };
+        let snapshot = match snapshot {
+            Ok(snapshot) => snapshot,
+            Err(NotOpened::Unreadable) => {
+                history.notice = Some(self.lang.t().hist_unreadable.to_string());
+                return;
+            }
+            Err(NotOpened::Gone) => {
+                history.notice = Some(self.lang.t().hist_gone.to_string());
+                self.outbox.push(Cmd::LoadHistory);
+                return;
+            }
+        };
+        self.screen = Screen::Results(Box::new(App::from_snapshot(
+            *snapshot,
+            KnowledgeBase::embedded().version.clone(),
+            self.hide_safe,
+            self.min_confidence,
+            self.lang,
+        )));
+    }
+
+    fn on_history(&mut self, action: Option<HistoryAction>) {
+        match action {
+            Some(HistoryAction::Back) => self.open_menu(),
+            Some(HistoryAction::Open { path, taken_at }) => {
+                self.outbox.push(Cmd::OpenSnapshot { path, taken_at });
+            }
+            None => {}
+        }
+    }
+
     fn here() -> PathBuf {
         std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
     }
@@ -322,6 +411,7 @@ impl Tui {
             Some(MenuAction::Browse) => self.screen = Screen::Browse(Browser::new(Tui::here())),
             Some(MenuAction::AnalyzeHere) => self.scan(Tui::here(), false),
             Some(MenuAction::Schedule) => self.screen = Screen::Planner(Planner::new()),
+            Some(MenuAction::History) => self.open_history(None),
             Some(MenuAction::Settings) => self.screen = Screen::Settings(SettingsScreen::new()),
             Some(MenuAction::SwitchLanguage) => self.lang = self.lang.other(),
             Some(MenuAction::Quit) => self.quit = true,
@@ -389,6 +479,11 @@ impl Tui {
                 }
                 self.on_planner(action);
             }
+            Screen::History(_) if code == KeyCode::Char('L') => self.lang = self.lang.other(),
+            Screen::History(history) => {
+                let action = history.handle_key(code);
+                self.on_history(action);
+            }
             Screen::Settings(settings) => {
                 let action = settings.handle_key(code);
                 self.on_settings(action);
@@ -422,10 +517,19 @@ impl Tui {
                     return;
                 }
                 let root = PathBuf::from(&app.root);
+                let saved = app.saved;
                 match command {
+                    // Scanning a folder that is gone would find nothing and
+                    // keep that as its latest scan.
+                    Some(Command::Rescan) if !root.is_dir() => {
+                        app.status = Some(self.lang.t().sched_bad_path.to_string());
+                    }
                     Some(Command::Rescan) if !app.scanning => self.scan(root, true),
                     Some(Command::OpenBrowser) => self.open_browser(&root),
                     Some(Command::OpenMenu) => self.open_menu(),
+                    Some(Command::OpenHistory) => {
+                        self.open_history(saved.map(|(at, _)| (root, at)));
+                    }
                     _ => {}
                 }
             }
@@ -447,6 +551,10 @@ impl Tui {
                 Some(Action::Back) => self.open_menu(),
                 None => {}
             },
+            Screen::History(history) => {
+                let action = history.handle_mouse(kind, column, row);
+                self.on_history(action);
+            }
             Screen::Planner(_) | Screen::Loading(_) => {}
             Screen::Results(app) => app.handle_mouse(kind, column, row),
         }
@@ -460,6 +568,7 @@ impl Tui {
             }
             Screen::Settings(settings) => settings::render(frame, settings, self.lang, self.logo),
             Screen::Planner(planner) => planner::render(frame, planner, &self.schedules, self.lang),
+            Screen::History(history) => history::render(frame, history, self.lang),
             Screen::Browse(browser) => browser::render(frame, browser, self.lang),
             Screen::Loading(path) => loading::render(frame, path, self.spinner, self.lang),
             Screen::Results(app) => {
@@ -470,14 +579,29 @@ impl Tui {
     }
 }
 
-/// Does the work of a command on a background thread; the result comes back
-/// through `tx` as a message.
 fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }
 
+/// Keeps an analysis where the desktop app looks too: the analysis itself in
+/// the history and its numbers in the list of projects.
+fn record(snapshot: &Snapshot) {
+    // Scans finish on their own threads, and the list is read, changed and
+    // written back: two at once would lose one of the changes.
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock();
+    // Not being able to save is not worth interrupting the user for.
+    let _ = snapshot.save();
+    let mut recents = Recents::load();
+    recents.touch(&snapshot.path);
+    recents.record(&snapshot.path, snapshot.summary);
+    let _ = recents.save();
+}
+
+/// Does the work of a command, the slow ones on a background thread; the
+/// result comes back through `tx` as a message.
 fn perform(cmd: Cmd, tx: &Sender<Msg>) {
     match cmd {
         Cmd::SaveSchedules(schedules) => {
@@ -486,20 +610,43 @@ fn perform(cmd: Cmd, tx: &Sender<Msg>) {
         Cmd::ScheduledScan { path, lang } => {
             let tx = tx.clone();
             thread::spawn(move || {
-                let analysis = analyze_directory(&path, lang);
-                // The desktop app reads the same history: keep the analysis
-                // there too, or it would open on an older one.
-                let snapshot = Snapshot::from_analysis(&path, &analysis, lang, unix_now());
-                let summary = snapshot.summary;
-                let _ = snapshot.save();
-                let mut recents = Recents::load();
-                recents.touch(&path);
-                recents.record(&path, summary);
-                let _ = recents.save();
-                let _ = tx.send(Msg::ScheduledDone {
-                    path,
-                    uses: analysis.assessments.len(),
+                let uses = path.is_dir().then(|| {
+                    let analysis = analyze_directory(&path, lang);
+                    record(&Snapshot::from_analysis(
+                        &path,
+                        &analysis,
+                        lang,
+                        unix_now(),
+                        Trigger::Scheduled,
+                    ));
+                    analysis.assessments.len()
                 });
+                let _ = tx.send(Msg::ScheduledDone { path, uses });
+            });
+        }
+        // Done here and now, so a history opened next already lists it.
+        Cmd::SaveSnapshot(snapshot) => {
+            if snapshot.path.is_dir() {
+                record(&snapshot);
+            }
+        }
+        Cmd::LoadHistory => {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                let _ = tx.send(Msg::HistoryLoaded(Snapshot::all_entries()));
+            });
+        }
+        Cmd::OpenSnapshot { path, taken_at } => {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                let snapshot = match Snapshot::load_at(&path, taken_at) {
+                    Some(snapshot) => Ok(Box::new(snapshot)),
+                    None if Snapshot::versions(&path).contains(&taken_at) => {
+                        Err(NotOpened::Unreadable)
+                    }
+                    None => Err(NotOpened::Gone),
+                };
+                let _ = tx.send(Msg::SnapshotOpened(snapshot));
             });
         }
         Cmd::Save { lang, logo } => {

@@ -16,14 +16,16 @@ pub enum Item {
     Browse,
     Here,
     Schedule,
+    History,
     Settings,
     Quit,
 }
 
-const ITEMS: [Item; 5] = [
+const ITEMS: [Item; 6] = [
     Item::Browse,
     Item::Here,
     Item::Schedule,
+    Item::History,
     Item::Settings,
     Item::Quit,
 ];
@@ -34,6 +36,7 @@ pub enum Action {
     Browse,
     AnalyzeHere,
     Schedule,
+    History,
     Settings,
     SwitchLanguage,
     Quit,
@@ -114,6 +117,7 @@ impl Menu {
             Item::Browse => Action::Browse,
             Item::Here => Action::AnalyzeHere,
             Item::Schedule => Action::Schedule,
+            Item::History => Action::History,
             Item::Settings => Action::Settings,
             Item::Quit => Action::Quit,
         }
@@ -130,6 +134,7 @@ impl Menu {
             KeyCode::Char('b') => return Some(Action::Browse),
             KeyCode::Char('a') => return Some(Action::AnalyzeHere),
             KeyCode::Char('c') => return Some(Action::Schedule),
+            KeyCode::Char('h') => return Some(Action::History),
             KeyCode::Char('s') => return Some(Action::Settings),
             KeyCode::Char('L') => return Some(Action::SwitchLanguage),
             _ => {}
@@ -243,6 +248,7 @@ pub fn render(frame: &mut Frame, menu: &mut Menu, lang: Lang, here: &str) {
                     t.menu_schedule.to_string(),
                     t.menu_schedule_hint.to_string(),
                 ),
+                Item::History => (t.menu_history.to_string(), t.menu_history_hint.to_string()),
                 Item::Settings => (
                     t.menu_settings.to_string(),
                     t.menu_settings_hint.to_string(),

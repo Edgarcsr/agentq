@@ -4,6 +4,7 @@
 use engine::assess::Urgency;
 use engine::i18n::Lang;
 use store::schedule::Repeat;
+use store::snapshot::Trigger;
 
 pub struct Ui {
     /// Portuguese rather than English.
@@ -326,6 +327,15 @@ impl Ui {
             )
         } else {
             moment.format("%b %-d, %Y at %-I:%M:%S %p").to_string()
+        }
+    }
+
+    /// What started a scan.
+    pub fn trigger(&self, trigger: Trigger) -> &'static str {
+        match (trigger, self.pt()) {
+            (Trigger::Manual, _) => "Manual",
+            (Trigger::Scheduled, true) => "Agendado",
+            (Trigger::Scheduled, false) => "Scheduled",
         }
     }
 

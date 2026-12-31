@@ -32,7 +32,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::config::Settings;
 use store::recents::{Kind, Recent, Recents, Summary, project_name};
 use store::schedule::{Repeat, Schedules, next_at};
-use store::snapshot::Snapshot;
+use store::snapshot::{Entry, Snapshot, Trigger};
 
 const SIDEBAR_W: f32 = 212.;
 
@@ -102,8 +102,8 @@ pub struct Workspace {
     page: Page,
     recents: Recents,
     schedules: Schedules,
-    /// When each saved analysis of a project was made, newest first.
-    versions: HashMap<PathBuf, Vec<u64>>,
+    /// The saved analyses of each project, newest first.
+    versions: HashMap<PathBuf, Vec<Entry>>,
     /// Projects whose dates are unfolded in the sidebar.
     expanded: HashSet<PathBuf>,
     /// How many times each project was folded or unfolded; the arrow only
@@ -611,7 +611,7 @@ impl Workspace {
             lang,
         };
         for recent in &workspace.recents.projects {
-            let found = Snapshot::versions(&recent.path);
+            let found = Snapshot::entries(&recent.path);
             workspace.versions.insert(recent.path.clone(), found);
         }
         // Lists saved by older versions follow the order of opening.
@@ -652,7 +652,7 @@ impl Workspace {
         if let Some(index) = self.open.iter().position(|p| p.path == path) {
             self.active = Some(index);
             // It may be showing an older date: the project opens on the latest.
-            let latest = self.dates_of(&path).first().copied();
+            let latest = self.dates_of(&path).first().map(|e| e.taken_at);
             let project = &self.open[index];
             if let Some(latest) = latest
                 && project.status() == Status::Done
@@ -691,7 +691,7 @@ impl Workspace {
         });
         self.active = Some(self.open.len() - 1);
         if needs_scan {
-            self.scan(path, cx);
+            self.scan(path, Trigger::Manual, cx);
         }
         cx.notify();
     }
@@ -735,7 +735,7 @@ impl Workspace {
             match self.open.iter().find(|p| p.path == item.path) {
                 // Already being scanned: that run covers this one.
                 Some(p) if p.status() == Status::Running => {}
-                Some(_) => self.scan(item.path.clone(), cx),
+                Some(_) => self.scan(item.path.clone(), Trigger::Scheduled, cx),
                 None => {
                     self.open.push(Project {
                         path: item.path.clone(),
@@ -744,7 +744,7 @@ impl Workspace {
                         analyzed_at: None,
                         scan_started: None,
                     });
-                    self.scan(item.path.clone(), cx);
+                    self.scan(item.path.clone(), Trigger::Scheduled, cx);
                 }
             }
         }
@@ -753,7 +753,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn scan(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    fn scan(&mut self, path: PathBuf, trigger: Trigger, cx: &mut Context<Self>) {
         if let Some(project) = self.open.iter_mut().find(|p| p.path == path) {
             project.scan = Scan::Running;
             project.scan_started = Some(now_secs());
@@ -765,21 +765,29 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| {
             let analysis = background.await;
-            this.update(cx, |this, cx| this.finish_scan(&path, analysis, cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                this.finish_scan(&path, analysis, trigger, cx)
+            })
+            .ok();
         })
         .detach();
         cx.notify();
     }
 
-    fn finish_scan(&mut self, path: &Path, analysis: Analysis, cx: &mut Context<Self>) {
+    fn finish_scan(
+        &mut self,
+        path: &Path,
+        analysis: Analysis,
+        trigger: Trigger,
+        cx: &mut Context<Self>,
+    ) {
         let taken_at = now_secs();
-        let snapshot = Snapshot::from_analysis(path, &analysis, self.lang, taken_at);
+        let snapshot = Snapshot::from_analysis(path, &analysis, self.lang, taken_at, trigger);
         let summary = snapshot.summary;
         // Keep this analysis: it is what the history shows next time.
         let _ = snapshot.save();
         self.versions
-            .insert(path.to_path_buf(), Snapshot::versions(path));
+            .insert(path.to_path_buf(), Snapshot::entries(path));
         if let Some(project) = self.open.iter_mut().find(|p| p.path == path) {
             project.scan = Scan::Done {
                 summary,
@@ -941,7 +949,7 @@ impl Workspace {
     /// its place.
     fn forget_analysis(&mut self, path: &Path, at: u64, cx: &mut Context<Self>) {
         Snapshot::remove_at(path, at);
-        let left = Snapshot::versions(path);
+        let left = Snapshot::entries(path);
         let viewing = self
             .open
             .iter()
@@ -949,15 +957,16 @@ impl Workspace {
         if left.len() < 2 {
             self.expanded.remove(path);
         }
-        self.versions.insert(path.to_path_buf(), left.clone());
+        let latest = left.first().map(|e| (e.taken_at, e.summary));
+        self.versions.insert(path.to_path_buf(), left);
         self.sort_history();
         // The numbers in the list are those of the latest analysis left.
-        if let Some(snap) = left.first().and_then(|at| Snapshot::load_at(path, *at)) {
-            self.recents.record(path, snap.summary);
+        if let Some((_, summary)) = latest {
+            self.recents.record(path, summary);
             let _ = self.recents.save();
         }
-        if viewing && let Some(latest) = left.first() {
-            self.view_snapshot(path.to_path_buf(), *latest, cx);
+        if viewing && let Some((latest, _)) = latest {
+            self.view_snapshot(path.to_path_buf(), latest, cx);
         }
         self.toast(
             NotificationType::Info,
@@ -1067,8 +1076,7 @@ impl Workspace {
     fn analysis_date(&self, recent: &Recent) -> u64 {
         self.dates_of(&recent.path)
             .first()
-            .copied()
-            .unwrap_or(recent.last_opened)
+            .map_or(recent.last_opened, |entry| entry.taken_at)
     }
 
     /// Puts the history in the order of the dates of the analyses, newest
@@ -1080,7 +1088,7 @@ impl Workspace {
     }
 
     /// The saved analyses of a project, newest first.
-    fn dates_of(&self, path: &Path) -> &[u64] {
+    fn dates_of(&self, path: &Path) -> &[Entry] {
         self.versions.get(path).map_or(&[], Vec::as_slice)
     }
 
@@ -1144,14 +1152,14 @@ impl Workspace {
     }
 
     /// One saved analysis of a project, listed under it by date.
-    fn date_row(
-        &self,
-        key: usize,
-        path: &Path,
-        at: u64,
-        pal: Pal,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn date_row(&self, key: usize, entry: &Entry, pal: Pal, cx: &mut Context<Self>) -> AnyElement {
+        let (path, at) = (entry.path.as_path(), entry.taken_at);
+        // Nothing is said about analyses saved before this was recorded.
+        let trigger = entry.trigger.map(|trigger| pal.ui.trigger(trigger));
+        let hint = match trigger {
+            Some(trigger) => format!("{}\n{trigger}", pal.ui.exact(at)),
+            None => pal.ui.exact(at),
+        };
         let viewing = self.page != Page::Projects
             && self
                 .current()
@@ -1164,7 +1172,7 @@ impl Workspace {
             .gap_2p5()
             .pl_12()
             .pr_3()
-            .h(px(26.))
+            .h(px(if trigger.is_some() { 40. } else { 26. }))
             .rounded_md()
             .items_center()
             .cursor_pointer()
@@ -1172,8 +1180,15 @@ impl Workspace {
             .text_color(if viewing { pal.fg } else { pal.muted })
             .when(viewing, |s| s.bg(pal.active))
             .hover(|s| s.bg(pal.hover).text_color(pal.fg))
-            .tooltip(tip(pal.ui.exact(at)))
-            .child(div().flex_1().truncate().child(pal.ui.short_date(at)))
+            .tooltip(tip(hint))
+            // The sidebar has no room for both on one line.
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(pal.ui.short_date(at)))
+                    .children(trigger.map(|trigger| div().text_color(pal.muted).child(trigger))),
+            )
             .child(
                 div()
                     .w(px(20.))
@@ -1292,8 +1307,8 @@ impl Workspace {
         for (i, r) in self.recents.projects.iter().enumerate() {
             history_rows.push(self.history_row(i, r, pal, cx).into_any_element());
             if self.expanded.contains(&r.path) {
-                for (n, at) in self.dates_of(&r.path).iter().enumerate() {
-                    history_rows.push(self.date_row(i * 100 + n, &r.path, *at, pal, cx));
+                for (n, entry) in self.dates_of(&r.path).iter().enumerate() {
+                    history_rows.push(self.date_row(i * 100 + n, entry, pal, cx));
                 }
             }
         }
@@ -1582,7 +1597,9 @@ impl Workspace {
                         .icon(IconName::Redo2)
                         .label(pal.ui.rescan)
                         .tooltip(pal.ui.rescan_tip)
-                        .on_click(cx.listener(move |this, _, _, cx| this.scan(p.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.scan(p.clone(), Trigger::Manual, cx)
+                        })),
                 )
             })
             .child({

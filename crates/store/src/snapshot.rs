@@ -16,11 +16,24 @@ use engine::i18n::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+/// What started a scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trigger {
+    /// The user asked for it there and then.
+    Manual,
+    /// Its time came (see [`crate::schedule`]).
+    Scheduled,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub path: PathBuf,
     /// When the scan finished, in seconds since the Unix epoch.
     pub taken_at: u64,
+    /// Unknown for analyses saved before this was recorded.
+    #[serde(default)]
+    pub trigger: Option<Trigger>,
     /// The language the advice was written in (`Lang::code`).
     pub lang: String,
     pub summary: Summary,
@@ -28,6 +41,16 @@ pub struct Snapshot {
     pub languages: Vec<(Language, usize)>,
     /// Most urgent first.
     pub findings: Vec<Assessment>,
+}
+
+/// A saved analysis without its findings: enough to list it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Entry {
+    pub path: PathBuf,
+    pub taken_at: u64,
+    #[serde(default)]
+    pub trigger: Option<Trigger>,
+    pub summary: Summary,
 }
 
 /// A stable 64-bit hash (FNV-1a): the file name must not change between
@@ -62,7 +85,13 @@ fn file_in(dir: &Path, project: &Path, taken_at: u64) -> PathBuf {
 impl Snapshot {
     /// What a finished analysis of `path` looks like in the history: the
     /// findings most urgent first and the languages most files first.
-    pub fn from_analysis(path: &Path, analysis: &Analysis, lang: Lang, taken_at: u64) -> Snapshot {
+    pub fn from_analysis(
+        path: &Path,
+        analysis: &Analysis,
+        lang: Lang,
+        taken_at: u64,
+        trigger: Trigger,
+    ) -> Snapshot {
         let mut languages: Vec<(Language, usize)> = Vec::new();
         for (_, language) in &analysis.files {
             match languages.iter_mut().find(|(l, _)| l == language) {
@@ -80,6 +109,7 @@ impl Snapshot {
         Snapshot {
             path: path.to_path_buf(),
             taken_at,
+            trigger: Some(trigger),
             lang: lang.code().to_string(),
             summary: Summary::from_analysis(analysis),
             languages,
@@ -94,6 +124,18 @@ impl Snapshot {
     /// When each analysis of `project` was made, newest first.
     pub fn versions(project: &Path) -> Vec<u64> {
         Snapshot::dir().map_or_else(Vec::new, |dir| Snapshot::versions_in(&dir, project))
+    }
+
+    /// The analyses of `project`, newest first, without their findings.
+    pub fn entries(project: &Path) -> Vec<Entry> {
+        Snapshot::dir().map_or_else(Vec::new, |dir| {
+            Snapshot::entries_in(&dir, &project_dir(&dir, project))
+        })
+    }
+
+    /// The analyses of every project, newest first, without their findings.
+    pub fn all_entries() -> Vec<Entry> {
+        Snapshot::dir().map_or_else(Vec::new, |dir| Snapshot::all_entries_in(&dir))
     }
 
     /// The latest analysis of `project`.
@@ -143,6 +185,41 @@ impl Snapshot {
         found
     }
 
+    fn all_entries_in(dir: &Path) -> Vec<Entry> {
+        let Ok(folders) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut found: Vec<Entry> = folders
+            .flatten()
+            .flat_map(|folder| Snapshot::entries_in(dir, &folder.path()))
+            .collect();
+        found.sort_by(|a, b| {
+            b.taken_at
+                .cmp(&a.taken_at)
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        found
+    }
+
+    /// The entries of one project's `folder`. A file that is broken, or that is
+    /// not where its own path and time say it should be, could not be opened
+    /// from the list, so it is left out.
+    fn entries_in(dir: &Path, folder: &Path) -> Vec<Entry> {
+        let Ok(files) = std::fs::read_dir(folder) else {
+            return Vec::new();
+        };
+        let mut found: Vec<Entry> = files
+            .flatten()
+            .filter_map(|file| {
+                let text = std::fs::read_to_string(file.path()).ok()?;
+                let entry: Entry = serde_json::from_str(&text).ok()?;
+                (file_in(dir, &entry.path, entry.taken_at) == file.path()).then_some(entry)
+            })
+            .collect();
+        found.sort_by_key(|entry| std::cmp::Reverse(entry.taken_at));
+        found
+    }
+
     fn load_from(dir: &Path, project: &Path, taken_at: u64) -> Option<Snapshot> {
         let text = std::fs::read_to_string(file_in(dir, project, taken_at)).ok()?;
         let snapshot: Snapshot = serde_json::from_str(&text).ok()?;
@@ -181,6 +258,7 @@ mod tests {
         Snapshot {
             path: path.to_path_buf(),
             taken_at,
+            trigger: Some(Trigger::Manual),
             lang: Lang::En.code().to_string(),
             summary: Summary::default(),
             languages: vec![],
@@ -201,6 +279,7 @@ mod tests {
         let snapshot = Snapshot {
             path: project.clone(),
             taken_at: 42,
+            trigger: Some(Trigger::Scheduled),
             lang: Lang::En.code().to_string(),
             summary: Summary::from_analysis(&analysis),
             languages: vec![(Language::JavaScriptTypeScript, 1)],
@@ -252,6 +331,55 @@ mod tests {
             project_dir(dir, Path::new("/a/app")),
             project_dir(dir, Path::new("/a/app"))
         );
+    }
+
+    #[test]
+    fn an_analysis_saved_before_triggers_were_recorded_still_opens() {
+        let store = temp("old");
+        let project = Path::new("/p/app");
+        sample(project, 7).save_to(&store).unwrap();
+        let file = file_in(&store, project, 7);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let old = text.replace("\"trigger\":\"manual\",", "");
+        assert_ne!(old, text);
+        std::fs::write(&file, old).unwrap();
+
+        let snapshot = Snapshot::load_from(&store, project, 7).unwrap();
+        assert_eq!(snapshot.trigger, None);
+        assert_eq!(Snapshot::all_entries_in(&store)[0].trigger, None);
+        let _ = std::fs::remove_dir_all(&store);
+    }
+
+    #[test]
+    fn the_analyses_of_every_project_are_listed_newest_first() {
+        let store = temp("all");
+        let (a, b) = (Path::new("/p/a"), Path::new("/p/b"));
+        sample(a, 10).save_to(&store).unwrap();
+        sample(b, 20).save_to(&store).unwrap();
+        let mut scheduled = sample(a, 30);
+        scheduled.trigger = Some(Trigger::Scheduled);
+        scheduled.save_to(&store).unwrap();
+        // Neither a broken file nor one under the wrong name can be opened.
+        std::fs::write(file_in(&store, a, 40), "not json").unwrap();
+        std::fs::copy(file_in(&store, b, 20), file_in(&store, a, 50)).unwrap();
+
+        let listed: Vec<_> = Snapshot::all_entries_in(&store)
+            .into_iter()
+            .map(|e| (e.path, e.taken_at, e.trigger))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (a.to_path_buf(), 30, Some(Trigger::Scheduled)),
+                (b.to_path_buf(), 20, Some(Trigger::Manual)),
+                (a.to_path_buf(), 10, Some(Trigger::Manual)),
+            ]
+        );
+        assert_eq!(
+            Snapshot::entries_in(&store, &project_dir(&store, a)).len(),
+            2
+        );
+        let _ = std::fs::remove_dir_all(&store);
     }
 
     #[test]

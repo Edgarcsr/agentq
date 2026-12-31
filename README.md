@@ -109,6 +109,8 @@ The interactive interface (`--tui`, built with [ratatui](https://ratatui.rs)) ha
 
 Run `cargo run --bin agentq -- --tui` **without a path** to pick the project in a folder browser (folders with a `package.json` or a `.git` are marked); press `b` at any time to choose another one.
 
+**Scan history** (`h` in the menu) lists the saved scans of every project, newest first, with what started each one (`Scheduled` or `Manual`) and its counts by urgency. `Enter` opens one as it was, `Esc` goes back to the list, and `r` scans the folder again. Every scan that finishes in the terminal or desktop interface is saved in `~/.agentq/history`, shared by both, and the 20 newest of each project are kept. Cancelled scans and plain command-line runs are not saved. Scans saved before the label existed show a dash.
+
 Keys: `shift+l` switch the language, `↑↓`/`jk` select, `PgUp`/`PgDn` scroll the details, `s` hide safe uses, `c` cycle the minimum confidence, `r` scan again, `b` browse for another project, `?` help, `q` quit. The mouse works too: click tabs and findings, use the wheel to scroll, and in the browser click a folder once to select it and again to open it.
 
 Example, scanning a test fixture:
@@ -171,6 +173,7 @@ cargo run --release -p gui -- ./my-app  # open a project
 - **Projects:** a table of the folders you opened, with a status (pending, running, done), colored counts by urgency and when they were last scanned. The kind of project (Node.js, TypeScript, Python, Go...) is shown with its icon, and the full path is a tooltip.
 - **Dashboard and findings:** one tab each per project. The dashboard has a verdict, a donut by urgency, what to migrate first, and bars by algorithm, purpose and file. The findings tab is a list with a resizable explanation pane.
 - **Scheduled scans:** plan any number of scans for later, once or repeating daily or weekly. They wait as pending and run while the app is open.
+- **Saved scans:** the dates under a project in the sidebar open its earlier scans, each labeled scheduled or manual.
 - **Language:** English or Brazilian Portuguese, from the footer of the sidebar. Recents and schedules are kept in `~/.agentq/recent.toml` and `~/.agentq/schedule.toml`.
 
 The project icons come from [React Symbols](https://react-symbols.dev) (MIT); see `assets/icons/LICENSE-react-symbols`.

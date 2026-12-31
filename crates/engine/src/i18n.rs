@@ -379,6 +379,8 @@ texts! {
     menu_settings_hint: "language and logo", "idioma e logo";
     menu_schedule: "Scheduled scans", "Scans agendados";
     menu_schedule_hint: "run a scan at a set time", "rodar um scan em um horário";
+    menu_history: "Scan history", "Histórico de scans";
+    menu_history_hint: "open a saved scan", "abrir um scan salvo";
     menu_quit: "Quit", "Sair";
     menu_select: "select", "selecionar";
     menu_choose: "choose", "escolher";
@@ -410,6 +412,22 @@ texts! {
     sched_removed: "Schedule removed", "Agendamento removido";
     sched_ran: "Scheduled scan finished: {project} ({uses} use(s))",
         "Scan agendado terminou: {project} ({uses} uso(s))";
+    sched_skipped: "Scheduled scan skipped: {project} no longer exists",
+        "Scan agendado ignorado: {project} não existe mais";
+
+    // --- terminal interface: scan history ---
+    hist_title: "scan history", "histórico de scans";
+    hist_loading: "Loading...", "Carregando...";
+    hist_empty: "No scans saved yet.", "Nenhum scan salvo ainda.";
+    hist_date: "Date", "Data";
+    hist_type: "Type", "Tipo";
+    hist_manual: "Manual", "Manual";
+    hist_scheduled: "Scheduled", "Agendado";
+    hist_gone: "That scan is no longer saved.", "Esse scan não está mais salvo.";
+    hist_unreadable: "That scan was saved by another version of agentq and cannot be opened.",
+        "Esse scan foi salvo por outra versão do agentq e não pode ser aberto.";
+    key_open: "open", "abrir";
+    header_saved: "{files} file(s) · scan of {date}", "{files} arquivo(s) · scan de {date}";
     key_new: "new", "novo";
     key_delete: "delete", "apagar";
     key_next_field: "next field", "próximo campo";
@@ -506,6 +524,8 @@ mod tests {
             (EN.status_rescanned, PT_BR.status_rescanned),
             (EN.sched_added, PT_BR.sched_added),
             (EN.sched_ran, PT_BR.sched_ran),
+            (EN.sched_skipped, PT_BR.sched_skipped),
+            (EN.header_saved, PT_BR.header_saved),
             (EN.br_folders, PT_BR.br_folders),
             (EN.cannot_open, PT_BR.cannot_open),
             (EN.attack_broken_by, PT_BR.attack_broken_by),

@@ -1,6 +1,7 @@
 //! Drawing of the terminal interface.
 
 use super::app::{App, Areas, Tab};
+use super::history::{moment, trigger_label};
 use super::overview;
 use engine::assess::{Assessment, Urgency};
 use engine::finding::NistStatus;
@@ -178,6 +179,28 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
 fn render_header(frame: &mut Frame, area: Rect, app: &mut App) {
     let t = app.lang.t();
+    // A saved scan does not say which knowledge base it used, so it shows when
+    // it was made instead.
+    let info = match app.saved {
+        Some((at, trigger)) => {
+            let mut info = fill(
+                t.header_saved,
+                &[("files", &app.file_count), ("date", &moment(at))],
+            );
+            if trigger.is_some() {
+                info.push_str(" · ");
+                info.push_str(&trigger_label(app.lang, trigger).to_lowercase());
+            }
+            info
+        }
+        None => fill(
+            t.header_info,
+            &[
+                ("files", &app.file_count),
+                ("version", &app.knowledge_version),
+            ],
+        ),
+    };
     let title = Line::from(vec![
         Span::styled(
             " agentq ",
@@ -187,19 +210,7 @@ fn render_header(frame: &mut Frame, area: Rect, app: &mut App) {
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(format!("  {}", app.root), Style::new().fg(FG)),
-        Span::styled(
-            format!(
-                "  {}",
-                fill(
-                    t.header_info,
-                    &[
-                        ("files", &app.file_count),
-                        ("version", &app.knowledge_version)
-                    ]
-                )
-            ),
-            Style::new().fg(MUTED),
-        ),
+        Span::styled(format!("  {info}"), Style::new().fg(MUTED)),
     ]);
 
     let labels = [

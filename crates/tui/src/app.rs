@@ -11,6 +11,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::widgets::ListState;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use store::snapshot::{Snapshot, Trigger};
 
 /// Work the event loop must do on behalf of the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub enum Command {
     OpenBrowser,
     /// Go back to the main menu.
     OpenMenu,
+    /// Go back to the history a saved scan was opened from.
+    OpenHistory,
 }
 
 /// The two pages of the results screen.
@@ -97,6 +100,9 @@ pub struct App {
     pub scanning: bool,
     /// Frame of the spinner shown while scanning.
     pub spinner: usize,
+    /// When the scan on screen was made and what started it, when it was
+    /// opened from the history.
+    pub saved: Option<(u64, Option<Trigger>)>,
 }
 
 impl App {
@@ -128,11 +134,47 @@ impl App {
             status: None,
             scanning: false,
             spinner: 0,
+            saved: None,
         }
+    }
+
+    /// Shows a scan from the history as it was, with its advice in `lang`.
+    pub fn from_snapshot(
+        snapshot: Snapshot,
+        knowledge_version: String,
+        hide_safe: bool,
+        min_confidence: Confidence,
+        lang: Lang,
+    ) -> App {
+        let saved_in = Lang::parse(&snapshot.lang).unwrap_or_default();
+        let nothing = Analysis {
+            manifests: Vec::new(),
+            files: Vec::new(),
+            assessments: snapshot.findings,
+            unassessed: Vec::new(),
+        };
+        let mut app = App::new(
+            snapshot.path.display().to_string(),
+            nothing,
+            knowledge_version,
+            hide_safe,
+            min_confidence,
+            saved_in,
+        );
+        app.file_count = snapshot.summary.files;
+        app.languages = snapshot
+            .languages
+            .iter()
+            .map(|(language, files)| (language.label().to_string(), *files))
+            .collect();
+        app.saved = Some((snapshot.taken_at, snapshot.trigger));
+        app.set_lang(lang);
+        app
     }
 
     /// Replaces the findings after a new analysis, keeping filters and selection.
     pub fn replace(&mut self, analysis: Analysis) {
+        self.saved = None;
         self.file_count = analysis.files.len();
         self.languages = language_counts(&analysis);
         self.all = analysis.assessments;
@@ -256,6 +298,8 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => {
                 if self.show_help {
                     self.show_help = false;
+                } else if self.saved.is_some() {
+                    return Some(Command::OpenHistory);
                 } else {
                     // One step back: the menu is where the app is left.
                     return Some(Command::OpenMenu);

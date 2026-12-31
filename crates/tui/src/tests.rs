@@ -4,7 +4,7 @@ use super::app::{App, Tab};
 use super::browser::{Browser, fixture::TempTree};
 use super::logo::Logo;
 use super::ui;
-use super::{Cmd, Msg, Screen, Tui, perform};
+use super::{Cmd, Msg, NotOpened, Screen, Tui, perform};
 use engine::analysis::Analysis;
 use engine::analysis::analyze_directory;
 use engine::assess::Urgency;
@@ -1078,9 +1078,9 @@ fn the_menu_can_be_clicked() {
         })
     };
     // The first click selects the last item, the second one runs it.
-    click(&mut tui, list.y + 4);
+    click(&mut tui, list.y + 5);
     assert!(!tui.should_quit());
-    click(&mut tui, list.y + 4);
+    click(&mut tui, list.y + 5);
     assert!(tui.should_quit());
 }
 
@@ -1180,4 +1180,194 @@ fn a_scan_whose_time_came_is_started_once_and_moved_forward() {
     assert!(tui.schedules.items[0].at > 300);
     tui.run_due(300);
     assert!(tui.drain_commands().is_empty());
+}
+
+/// A saved scan of the sample project, as the history would give it back.
+fn saved_scan(
+    taken_at: u64,
+    trigger: Option<store::snapshot::Trigger>,
+) -> store::snapshot::Snapshot {
+    use store::snapshot::{Snapshot, Trigger};
+    let path = sample().canonicalize().unwrap();
+    let analysis = analyze_directory(&path, Lang::En);
+    let mut snapshot =
+        Snapshot::from_analysis(&path, &analysis, Lang::En, taken_at, Trigger::Manual);
+    snapshot.trigger = trigger;
+    snapshot
+}
+
+fn entry_of(snapshot: &store::snapshot::Snapshot) -> store::snapshot::Entry {
+    store::snapshot::Entry {
+        path: snapshot.path.clone(),
+        taken_at: snapshot.taken_at,
+        trigger: snapshot.trigger,
+        summary: snapshot.summary,
+    }
+}
+
+#[test]
+fn a_saved_scan_opens_from_the_history_and_esc_goes_back_to_it() {
+    use store::snapshot::Trigger;
+    let scans = [
+        saved_scan(1_798_681_470, Some(Trigger::Scheduled)),
+        saved_scan(1_798_674_205, Some(Trigger::Manual)),
+        saved_scan(1_797_125_100, None),
+    ];
+    let entries: Vec<_> = scans.iter().map(entry_of).collect();
+    let mut tui = menu_tui();
+    tui.update(Msg::Key(KeyCode::Char('h')));
+    assert_eq!(tui.drain_commands(), [Cmd::LoadHistory]);
+    assert!(draw_tui(&mut tui, 100, 24).contains("Loading"));
+
+    tui.update(Msg::HistoryLoaded(entries.clone()));
+    let drawn = draw_tui(&mut tui, 100, 24);
+    for expected in ["Scheduled", "Manual", "—", "node-shop", "HIGH"] {
+        assert!(
+            drawn.contains(expected),
+            "missing `{expected}` in:\n{drawn}"
+        );
+    }
+
+    tui.update(Msg::Key(KeyCode::Down));
+    tui.update(Msg::Key(KeyCode::Enter));
+    let path = scans[1].path.clone();
+    let taken_at = scans[1].taken_at;
+    assert_eq!(tui.drain_commands(), [Cmd::OpenSnapshot { path, taken_at }]);
+    tui.update(Msg::SnapshotOpened(Ok(Box::new(scans[1].clone()))));
+    let drawn = draw_tui(&mut tui, 160, 30);
+    assert!(drawn.contains("scan of 20"), "{drawn}");
+    assert!(drawn.contains("· manual"), "{drawn}");
+    assert!(!drawn.contains("knowledge base"), "{drawn}");
+    let Screen::Results(app) = &tui.screen else {
+        panic!("expected the results")
+    };
+    assert_eq!(app.file_count, scans[1].summary.files);
+    assert_eq!(app.visible().len(), scans[1].findings.len());
+    // Looking at a saved scan does not save it again.
+    assert!(tui.drain_commands().is_empty());
+
+    tui.update(Msg::Key(KeyCode::Esc));
+    assert_eq!(tui.drain_commands(), [Cmd::LoadHistory]);
+    tui.update(Msg::HistoryLoaded(entries));
+    let Screen::History(history) = &tui.screen else {
+        panic!("expected the history")
+    };
+    assert_eq!(history.selected, 1);
+}
+
+#[test]
+fn the_history_speaks_portuguese_and_translates_the_saved_advice() {
+    use store::snapshot::Trigger;
+    let scan = saved_scan(1_798_681_470, Some(Trigger::Scheduled));
+    let mut tui = menu_tui();
+    tui.update(Msg::Key(KeyCode::Char('h')));
+    tui.update(Msg::Key(KeyCode::Char('L')));
+    tui.update(Msg::HistoryLoaded(vec![entry_of(&scan)]));
+    let drawn = draw_tui(&mut tui, 100, 24);
+    assert!(drawn.contains("Agendado"), "{drawn}");
+    tui.update(Msg::SnapshotOpened(Ok(Box::new(scan))));
+    let drawn = draw_tui(&mut tui, 160, 30);
+    assert!(drawn.contains("· agendado"), "{drawn}");
+    let Screen::Results(app) = &tui.screen else {
+        panic!("expected the results")
+    };
+    assert!(app.visible().iter().any(|a| {
+        a.explanation.contains("colher agora") || a.advice.iter().any(|t| t.contains("híbrido"))
+    }));
+}
+
+#[test]
+fn a_saved_scan_that_is_gone_is_reported_and_a_late_one_is_ignored() {
+    let mut tui = menu_tui();
+    tui.update(Msg::Key(KeyCode::Char('h')));
+    tui.drain_commands();
+    tui.update(Msg::HistoryLoaded(vec![]));
+    assert!(draw_tui(&mut tui, 100, 24).contains("No scans saved yet"));
+    // Saved in another format: it stays in the list.
+    tui.update(Msg::SnapshotOpened(Err(NotOpened::Unreadable)));
+    assert!(draw_tui(&mut tui, 100, 24).contains("another version of agentq"));
+    assert!(tui.drain_commands().is_empty());
+    tui.update(Msg::SnapshotOpened(Err(NotOpened::Gone)));
+    assert!(draw_tui(&mut tui, 100, 24).contains("no longer saved"));
+    assert_eq!(tui.drain_commands(), [Cmd::LoadHistory]);
+
+    tui.update(Msg::Key(KeyCode::Esc));
+    tui.update(Msg::SnapshotOpened(Ok(Box::new(saved_scan(5, None)))));
+    tui.update(Msg::HistoryLoaded(vec![]));
+    assert!(matches!(tui.screen, Screen::Menu(_)));
+}
+
+#[test]
+fn a_finished_scan_is_saved_as_manual_and_a_cancelled_one_is_not() {
+    use store::snapshot::Trigger;
+    let finish = |tui: &mut Tui| {
+        let Some(Cmd::Scan { id, path, lang }) = tui.drain_commands().into_iter().next() else {
+            panic!("expected a scan")
+        };
+        (id, path.clone(), lang, analyze_directory(&path, lang))
+    };
+    let mut tui = Tui::start(Some(&sample()), false, Confidence::Low, Lang::En);
+    let (id, path, lang, analysis) = finish(&mut tui);
+    let uses = analysis.assessments.len();
+    tui.update(Msg::Scanned {
+        id,
+        path,
+        lang,
+        analysis,
+    });
+    let commands = tui.drain_commands();
+    let [Cmd::SaveSnapshot(saved)] = commands.as_slice() else {
+        panic!("expected one save, got {commands:?}")
+    };
+    assert_eq!(saved.trigger, Some(Trigger::Manual));
+    // The history files a project under its absolute path.
+    assert_eq!(saved.path, sample().canonicalize().unwrap());
+    assert_eq!(saved.findings.len(), uses);
+
+    // Scanning again is saved too, unless it is cancelled.
+    tui.update(Msg::Key(KeyCode::Char('r')));
+    let (id, path, lang, analysis) = finish(&mut tui);
+    tui.update(Msg::Key(KeyCode::Esc));
+    tui.update(Msg::Scanned {
+        id,
+        path,
+        lang,
+        analysis,
+    });
+    assert!(tui.drain_commands().is_empty());
+}
+
+#[test]
+fn a_saved_scan_of_a_folder_that_is_gone_cannot_be_scanned_again() {
+    let mut scan = saved_scan(5, None);
+    scan.path = "/no/such/folder".into();
+    let mut tui = menu_tui();
+    tui.update(Msg::Key(KeyCode::Char('h')));
+    tui.update(Msg::SnapshotOpened(Ok(Box::new(scan))));
+    tui.drain_commands();
+    tui.update(Msg::Key(KeyCode::Char('r')));
+    assert!(tui.drain_commands().is_empty());
+    assert!(!tui.is_busy());
+    assert!(draw_tui(&mut tui, 160, 30).contains("That folder does not exist"));
+}
+
+#[test]
+fn a_scheduled_scan_of_a_folder_that_is_gone_is_skipped() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    perform(
+        Cmd::ScheduledScan {
+            path: "/no/such/folder".into(),
+            lang: Lang::En,
+        },
+        &tx,
+    );
+    let msg = rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("an answer");
+    let mut tui = menu_tui();
+    tui.update(Msg::Key(KeyCode::Char('h')));
+    tui.drain_commands();
+    tui.update(msg);
+    assert!(draw_tui(&mut tui, 100, 24).contains("skipped"));
+    assert_eq!(tui.drain_commands(), [Cmd::LoadHistory]);
 }
