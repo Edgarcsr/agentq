@@ -61,14 +61,15 @@ pub fn assess_with(
 ) -> Option<Assessment> {
     let algorithm = knowledge.get(&finding.algorithm)?;
     let today = crate::mosca::today();
+    let weighed = weighed_purpose(finding, mosca);
     let mut urgency = mosca.urgency(
         algorithm.nist_status,
         algorithm.deprecate_after,
         algorithm.disallow_after,
-        finding.purpose,
+        weighed,
         today,
     );
-    let margin_years = mosca.margin_for(finding.purpose, algorithm.disallow_after, today);
+    let margin_years = mosca.margin_for(weighed, algorithm.disallow_after, today);
     // A package in a manifest can do this; it does not say the code does. The
     // unknown purpose is not read as the worst case there: what is declared
     // is at most medium, and what only a lockfile lists, as a dependency of a
@@ -120,6 +121,19 @@ pub fn assess_with(
         recommendations,
         advice,
     })
+}
+
+/// The purpose whose years decide the urgency. Only a purpose of high
+/// confidence may make a finding less urgent than an unknown purpose would; a
+/// less certain one can only make it more urgent.
+fn weighed_purpose(finding: &Finding, mosca: &Mosca) -> Purpose {
+    let certain = finding.purpose_confidence == Some(Confidence::High);
+    let lowers = mosca.shelf_life(finding.purpose) < mosca.shelf_life(Purpose::Unknown);
+    if lowers && !certain {
+        Purpose::Unknown
+    } else {
+        finding.purpose
+    }
 }
 
 /// Assesses every finding, dropping those whose algorithm is unknown.
@@ -354,6 +368,42 @@ mod tests {
                 .iter()
                 .any(|text| text.contains("could not be determined"))
         );
+    }
+
+    #[test]
+    fn only_a_purpose_of_high_confidence_lowers_the_urgency() {
+        let kb = KnowledgeBase::embedded();
+        for algorithm in ["rsa", "ecdsa"] {
+            let unknown = assess_one(algorithm, Purpose::Unknown);
+            let mut signature = finding(algorithm, Purpose::Signature);
+
+            let stated = assess(&signature, kb, Lang::En).unwrap();
+            assert_eq!(stated.margin_years, Some(3 + 5 - ecdsa_z()));
+            assert!(stated.margin_years < unknown.margin_years);
+
+            // `None` is a purpose saved before its confidence was recorded.
+            for confidence in [Some(Confidence::Medium), Some(Confidence::Low), None] {
+                signature.purpose_confidence = confidence;
+                let a = assess(&signature, kb, Lang::En).unwrap();
+                assert_eq!(a.urgency, unknown.urgency, "{algorithm} {confidence:?}");
+                assert_eq!(a.margin_years, unknown.margin_years);
+                assert_eq!(a.finding.purpose, Purpose::Signature);
+            }
+        }
+    }
+
+    #[test]
+    fn an_uncertain_purpose_can_still_raise_the_urgency() {
+        let long_lived = Mosca {
+            confidentiality_years: 0,
+            authenticity_years: 20,
+            ..Mosca::default()
+        };
+        let mut signature = finding("rsa", Purpose::Signature);
+        signature.purpose_confidence = Some(Confidence::Low);
+        let a = assess_with(&signature, KnowledgeBase::embedded(), Lang::En, &long_lived).unwrap();
+        assert_eq!(a.margin_years, Some(20 + 5 - ecdsa_z()));
+        assert_eq!(a.urgency, Urgency::High);
     }
 
     #[test]
