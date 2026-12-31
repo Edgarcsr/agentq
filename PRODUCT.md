@@ -25,7 +25,7 @@ Detection is done on the syntax tree (tree-sitter), following imports, aliases, 
 - A project has a status: pending (not scanned yet), running (scan in progress) or done.
 
 ## Capabilities and Constraints
-- JavaScript, TypeScript and Python are analyzed; Java and Go files are listed but not analyzed yet. The UI must not imply coverage that does not exist.
+- JavaScript, TypeScript, Python and Java are analyzed; Go files are listed but not analyzed yet. The UI must not imply coverage that does not exist.
 - Risk classes: broken by quantum, weakened, safe. Urgency: high, medium, low, none. Confidence: low, medium, high, rated apart for the detection and for the purpose (empty when the purpose is unknown).
 - The GUI is a separate crate (`crates/gui`, built with `cargo gui`) so the CLI and TUI stay light.
 - Platform and distribution beyond macOS are undecided.
