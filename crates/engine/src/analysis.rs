@@ -73,6 +73,10 @@ pub struct Analysis {
 
 /// Scans `root`, analyzes every supported file and assesses the findings,
 /// writing the advice in `lang`.
+///
+/// The urgency comes from the default [`Mosca`] years, whatever the user saved,
+/// so an interface must call [`analyze_directory_using`] instead: the same use
+/// must have the same urgency in all of them.
 pub fn analyze_directory(root: &Path, lang: Lang) -> Analysis {
     analyze_directory_with(root, lang, false)
 }

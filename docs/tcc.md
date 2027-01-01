@@ -361,7 +361,7 @@ Como z é contado até uma data fixa, a urgência do mesmo código sobe com o pa
 
 O piso do status tem dois efeitos que o leitor do relatório precisa conhecer. O ChaCha20 sai com urgência alta e sem alternativa, porque o NIST não o aprova, embora a própria base diga que ele não precisa migrar por motivos quânticos. E X25519, X448 e DSA não têm data de proibição na base, então não têm margem, e os anos configurados não mudam a urgência deles.
 
-Os anos x de confidencialidade, x de autenticidade e y são configuráveis por `--confidentiality-years`, `--authenticity-years` e `--migration-years`. Os três e a janela, de 3 anos, também podem ser definidos na tabela `[mosca]` de `~/.agentq/config.toml`. O z não é configurável. Essas configurações só valem para os relatórios da linha de comando: as interfaces de terminal e desktop usam sempre os valores padrão, e o servidor MCP usa esses valores ou os anos enviados na chamada, de modo que o mesmo uso pode ter urgências diferentes em cada um. Os valores padrão são hipóteses de trabalho, não medidas. Os achados com data de proibição carregam a margem calculada, para que a classificação possa ser auditada.
+Os anos x de confidencialidade, x de autenticidade e y são configuráveis por `--confidentiality-years`, `--authenticity-years` e `--migration-years`. Os três e a janela, de 3 anos, também podem ser definidos na tabela `[mosca]` de `~/.agentq/config.toml`. O z não é configurável. A linha de comando, as interfaces de terminal e desktop e o servidor MCP partem dos anos salvos nesse arquivo, de modo que o mesmo uso tem a mesma urgência em todos. As opções de linha de comando, que também valem com `--tui`, e os anos enviados em uma chamada MCP têm precedência sobre os salvos. Os scans agendados usam sempre os anos salvos. Os valores padrão são hipóteses de trabalho, não medidas. Os achados com data de proibição carregam a margem calculada, para que a classificação possa ser auditada.
 
 As alternativas dependem do propósito e de quão certo ele é:
 
@@ -381,7 +381,7 @@ Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do
 
 ### 5.5.1 Servidor MCP
 
-O crate [`mcp`](../crates/mcp) expõe o motor como um servidor do Model Context Protocol (JSON-RPC por stdio, binário `agentq-mcp`), para que um agente de IA consulte a ferramenta durante o trabalho. As duas ferramentas são `scan`, que devolve o relatório em JSON com os anos de Mosca opcionais, e `explain_algorithm`, que explica o risco de um algoritmo e as alternativas. O agente é cliente do motor, como a CLI e as interfaces; não há agente dentro do agentq, o que responde à dúvida sobre o nome.
+O crate [`mcp`](../crates/mcp) expõe o motor como um servidor do Model Context Protocol (JSON-RPC por stdio, binário `agentq-mcp`), para que um agente de IA consulte a ferramenta durante o trabalho. As duas ferramentas são `scan`, que devolve o relatório em JSON e aceita anos de Mosca diferentes dos salvos, e `explain_algorithm`, que explica o risco de um algoritmo e as alternativas. O agente é cliente do motor, como a CLI e as interfaces; não há agente dentro do agentq, o que responde à dúvida sobre o nome.
 
 ### 5.6 Como usar
 

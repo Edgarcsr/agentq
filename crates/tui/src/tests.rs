@@ -4,12 +4,13 @@ use super::app::{App, Tab};
 use super::browser::{Browser, fixture::TempTree};
 use super::logo::Logo;
 use super::ui;
-use super::{Cmd, Msg, NotOpened, Screen, Tui, perform};
+use super::{Cmd, Msg, NotOpened, ScanOptions, Screen, Tui, perform};
 use engine::analysis::Analysis;
 use engine::analysis::analyze_directory;
 use engine::assess::Urgency;
 use engine::finding::{Confidence, Purpose};
 use engine::i18n::Lang;
+use engine::mosca::Mosca;
 use engine::report::fixtures;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -1032,6 +1033,7 @@ fn a_scan_runs_on_a_background_thread_and_reports_back() {
             lang: Lang::En,
         },
         &tx,
+        ScanOptions::default(),
     );
     let msg = rx
         .recv_timeout(std::time::Duration::from_secs(30))
@@ -1041,6 +1043,62 @@ fn a_scan_runs_on_a_background_thread_and_reports_back() {
     };
     assert_eq!(id, 7);
     assert_eq!(analysis.assessments.len(), 27);
+}
+
+/// What the runtime finds in `path` when the program was started with `options`.
+fn scanned_with(path: std::path::PathBuf, options: ScanOptions) -> Analysis {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let lang = Lang::En;
+    perform(Cmd::Scan { id: 1, path, lang }, &tx, options);
+    match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+        Ok(Msg::Scanned { analysis, .. }) => analysis,
+        _ => panic!("the scan should finish"),
+    }
+}
+
+#[test]
+fn a_scan_uses_the_years_the_program_was_started_with() {
+    let ecdh = |mosca: Mosca| {
+        let options = ScanOptions {
+            mosca,
+            ..ScanOptions::default()
+        };
+        scanned_with(sample(), options)
+            .assessments
+            .into_iter()
+            .find(|a| a.finding.algorithm == "ecdh")
+            .expect("the sample has an ECDH key exchange")
+    };
+    let default = ecdh(Mosca::default());
+    let relaxed = ecdh(Mosca {
+        confidentiality_years: 0,
+        migration_years: 0,
+        ..Mosca::default()
+    });
+    assert_eq!(default.urgency, Urgency::High);
+    assert!(relaxed.urgency < Urgency::High);
+    // x + y goes from 10 + 5 to 0.
+    assert_eq!(
+        relaxed.margin_years.unwrap(),
+        default.margin_years.unwrap() - 15
+    );
+}
+
+#[test]
+fn a_scan_looks_inside_the_tests_only_when_the_program_was_told_to() {
+    // Everything in this folder is under `fixtures`, which counts as tests.
+    let folder = || sample().ancestors().nth(2).unwrap().join("tests");
+    let without = scanned_with(folder(), ScanOptions::default());
+    assert!(without.files.is_empty());
+    let with = scanned_with(
+        folder(),
+        ScanOptions {
+            include_tests: true,
+            ..ScanOptions::default()
+        },
+    );
+    assert!(!with.files.is_empty());
+    assert!(!with.assessments.is_empty());
 }
 
 fn java_sample() -> std::path::PathBuf {
@@ -1531,6 +1589,7 @@ fn a_scheduled_scan_of_a_folder_that_is_gone_is_skipped() {
             lang: Lang::En,
         },
         &tx,
+        ScanOptions::default(),
     );
     let msg = rx
         .recv_timeout(std::time::Duration::from_secs(10))

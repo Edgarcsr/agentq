@@ -68,7 +68,7 @@ struct Args {
     nerd_font: bool,
 
     /// Browse the findings in an interactive terminal interface.
-    #[arg(short, long, conflicts_with_all = ["format", "output"])]
+    #[arg(short, long, conflicts_with_all = ["format", "output", "fail_on"])]
     tui: bool,
 }
 
@@ -174,6 +174,10 @@ fn main() -> ExitCode {
             args.hide_safe,
             args.min_confidence.into(),
             lang,
+            tui::ScanOptions {
+                include_tests: args.include_tests,
+                mosca,
+            },
         ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

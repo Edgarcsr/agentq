@@ -4,7 +4,7 @@
 
 use crate::ui_text::Ui;
 use chrono::Timelike;
-use engine::analysis::{Analysis, analyze_directory, is_analyzed};
+use engine::analysis::{Analysis, analyze_directory_using, is_analyzed};
 use engine::assess::{Assessment, Urgency, relocalize};
 use engine::detect::Language;
 use engine::i18n::Lang;
@@ -781,7 +781,11 @@ impl Workspace {
         let lang = self.lang;
         let background = cx.background_spawn({
             let path = path.clone();
-            async move { analyze_directory(&path, lang) }
+            async move {
+                // Read at each scan, so a change in the file applies to the next.
+                let mosca = Settings::load().mosca.unwrap_or_default();
+                analyze_directory_using(&path, lang, false, &mosca)
+            }
         });
         cx.spawn(async move |this, cx| {
             let analysis = background.await;

@@ -35,7 +35,16 @@ The prototype runs the whole workflow for **JavaScript, TypeScript (Node.js), Py
 
 Each language is a separate track (an analyzer behind the same `Analyzer` trait) that feeds a shared assessment and report stage. JS/TS, Python, and Java analyzers are implemented; Go remains planned. Every interface runs this same pipeline, so Java findings also appear in background scans, overview charts, translated advice, and filtered results.
 
-The settings are not shared, though. The years of Mosca's inequality (10 for confidentiality, 3 for authenticity and 5 for the migration) can be changed with `--confidentiality-years`, `--authenticity-years` and `--migration-years`, or in the `[mosca]` table of `~/.agentq/config.toml`, but only the command-line reports use them. The terminal and desktop interfaces always use the defaults, and the MCP server uses the defaults or the years sent in the call, so the same use can have a different urgency in each. With `--tui`, those three flags, `--include-tests` and `--fail-on` are ignored.
+They also share the years of Mosca's inequality, so the same use has the same urgency in all of them. The defaults are 10 for confidentiality, 3 for authenticity and 5 for the migration. To change them everywhere, save them in `~/.agentq/config.toml`:
+
+```toml
+[mosca]
+confidentiality_years = 10
+authenticity_years = 3
+migration_years = 5
+```
+
+For one run, `--confidentiality-years`, `--authenticity-years` and `--migration-years` override the saved years, in a report and with `--tui`, and an MCP call can send its own. Scheduled scans always use the saved years and leave tests out, whichever interface runs them. A scan already in the history keeps the urgency it had; scan again to update it.
 
 ```mermaid
 flowchart TD
@@ -104,7 +113,7 @@ The analysis is a library with no interface code; every front end is a client of
 
 # MCP
 
-`agentq-mcp` speaks the Model Context Protocol on stdin and stdout. It offers two tools: `scan` (a directory in, the JSON report out, with optional Mosca years) and `explain_algorithm`. To register it with an agent such as Claude Code:
+`agentq-mcp` speaks the Model Context Protocol on stdin and stdout. It offers two tools: `scan` (a directory in, the JSON report out, with the saved Mosca years unless the call sends others) and `explain_algorithm`. To register it with an agent such as Claude Code:
 
 ```sh
 claude mcp add agentq -- cargo run -q --bin agentq-mcp
@@ -175,7 +184,7 @@ Two more formats are meant for pipelines and audits:
 - `--format sarif` writes [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html), which GitHub code scanning and most CI tools read. Only uses that need action are reported (urgency low or higher, level `note`, `warning` or `error`); safe uses are left out, and cryptography whose algorithm cannot be identified (a JWT library, for instance) is a `note` to review. Paths are relative to the analyzed folder, each rule carries a `security-severity`, and each result has a fingerprint that does not change when the code moves up or down.
 - `--format cbom` writes a [CycloneDX 1.6](https://cyclonedx.org/capabilities/cbom/) cryptographic bill of materials: one `cryptographic-asset` per algorithm, key size and purpose in use, with the primitive, the classical and NIST quantum security levels when they are known, and every place it was found as evidence. It is an inventory, so post-quantum and safe uses are listed too. Uses listed for manual review are not in it.
 
-`--fail-on high|medium|low` makes `agentq` exit with status 3 when a use at least that urgent is found, after `--min-confidence` and `--hide-safe` have filtered the list; the report is still written. Uses listed for manual review and files that were not analyzed do not count, so status 0 does not prove that a project is clean.
+`--fail-on high|medium|low` makes `agentq` exit with status 3 when a use at least that urgent is found, after `--min-confidence` and `--hide-safe` have filtered the list; the report is still written. It cannot be combined with `--tui`. Uses listed for manual review and files that were not analyzed do not count, so status 0 does not prove that a project is clean.
 
 ```yaml
 # .github/workflows/pqc.yml (excerpt)

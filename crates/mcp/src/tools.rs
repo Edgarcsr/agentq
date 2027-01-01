@@ -9,6 +9,7 @@ use engine::mosca::Mosca;
 use engine::report::{Format, Report, render};
 use serde_json::{Value, json};
 use std::path::Path;
+use store::config::Settings;
 
 pub fn list() -> Value {
     json!([
@@ -30,9 +31,25 @@ pub fn list() -> Value {
                     },
                     "hide_safe": { "type": "boolean", "description": "Leave out uses with no urgency." },
                     "lang": { "type": "string", "description": "en or pt-BR." },
-                    "confidentiality_years": { "type": "integer", "minimum": 0 },
-                    "authenticity_years": { "type": "integer", "minimum": 0 },
-                    "migration_years": { "type": "integer", "minimum": 0 },
+                    "confidentiality_years": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Years the encrypted data must stay secret. Leave out to \
+                            use the user's saved years, or 10 when none are saved.",
+                    },
+                    "authenticity_years": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Years a signature, hash, MAC or derived key must stay \
+                            trustworthy. Leave out to use the user's saved years, or 3 when none \
+                            are saved.",
+                    },
+                    "migration_years": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Years the migration takes. Leave out to use the user's \
+                            saved years, or 5 when none are saved.",
+                    },
                 },
                 "required": ["path"],
             },
@@ -78,8 +95,9 @@ fn years(arguments: &Value, key: &str, default: u32) -> u32 {
     given.map_or(default, |years| years.min(u64::from(u32::MAX)) as u32)
 }
 
+/// The saved years, with the ones given in the call on top.
 fn mosca(arguments: &Value) -> Mosca {
-    let base = Mosca::default();
+    let base = Settings::load().mosca.unwrap_or_default();
     Mosca {
         confidentiality_years: years(
             arguments,

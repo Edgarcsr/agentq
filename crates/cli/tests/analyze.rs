@@ -167,6 +167,14 @@ fn tui_without_a_terminal_explains_what_to_do() {
 }
 
 #[test]
+fn tui_cannot_be_combined_with_fail_on() {
+    // The interface never fails a build, so the flag must not look accepted.
+    let output = run(&["--tui", "--fail-on", "high"], "node_crypto");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
+}
+
+#[test]
 fn tui_cannot_be_combined_with_a_report_format() {
     let output = run(&["--tui", "--format", "json"], "node_crypto");
     assert_eq!(output.status.code(), Some(2));
@@ -374,6 +382,37 @@ fn the_mosca_years_on_the_command_line_decide_the_urgency() {
     ));
     assert!(!relaxed.is_empty());
     assert!(relaxed.iter().all(|(_, urgency)| urgency != "high"));
+}
+
+#[test]
+fn the_saved_mosca_years_are_used_unless_a_flag_gives_others() {
+    let home = std::env::temp_dir().join(format!("agentq-years-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("config.toml"),
+        "[mosca]\nconfidentiality_years = 0\nmigration_years = 2\n",
+    )
+    .unwrap();
+    let margins = |args: &[&str]| -> Vec<i64> {
+        let output = Command::new(env!("CARGO_BIN_EXE_agentq"))
+            .env("AGENTQ_HOME", &home)
+            .arg(fixture("node_crypto"))
+            .args(["--format", "json"])
+            .args(args)
+            .output()
+            .expect("failed to run agentq");
+        assert!(output.status.success());
+        let report = serde_json::from_slice(&output.stdout).unwrap();
+        exchanges_of(&report).iter().map(|(m, _)| *m).collect()
+    };
+    let default = exchanges_of(&json_report("node_crypto", &[]));
+    assert!(!default.is_empty());
+    let less = |years: i64| -> Vec<i64> { default.iter().map(|(m, _)| m - years).collect() };
+
+    // x + y goes from 10 + 5 to 0 + 2 with the file, and to 10 + 2 with the flag.
+    assert_eq!(margins(&[]), less(13));
+    assert_eq!(margins(&["--confidentiality-years", "10"]), less(3));
+    std::fs::remove_dir_all(home).unwrap();
 }
 
 #[test]

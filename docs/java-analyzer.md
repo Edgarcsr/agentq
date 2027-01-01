@@ -7,7 +7,7 @@ O projeto já tinha o scanner de arquivos, o parser `tree-sitter-java`, a interf
 ## Como o fluxo funciona
 
 1. `crates/engine/src/detect.rs` encontra arquivos `.java`, respeitando as exclusões e o `.gitignore` já usados pelo projeto.
-2. A interface interativa chama `analyze_directory(root, lang)`, em `crates/engine/src/analysis.rs`, e a CLI chama `analyze_directory_using`, a mesma função com a opção de incluir testes e os anos de Mosca configurados. As duas compartilham a descoberta dos arquivos, a detecção e a avaliação. Dentro delas, `analyze_files` seleciona `JavaAnalyzer` para arquivos da linguagem Java.
+2. A CLI e a interface interativa chamam `analyze_directory_using`, em `crates/engine/src/analysis.rs`, com a opção de incluir testes e os anos de Mosca configurados. As duas compartilham a descoberta dos arquivos, a detecção e a avaliação. Dentro dela, `analyze_files` seleciona `JavaAnalyzer` para arquivos da linguagem Java.
 3. `crates/engine/src/parse.rs` transforma o código em uma árvore sintática com a gramática Java existente.
 4. O novo módulo identifica chamadas a APIs criptográficas conhecidas e produz registros `Finding` com arquivo, linha, coluna, trecho, biblioteca, algoritmo, finalidade, tamanho de chave e confiança.
 5. `crates/engine/src/modules/java/keys.rs` segue cada chave pelas variáveis até a operação que a recebe (`initSign`, `initVerify`, `init`, `doPhase`), e `crates/engine/src/purpose.rs` usa essa ligação para resolver finalidades desconhecidas. Sem ligação, usa outras operações do mesmo arquivo como palpite fraco.
@@ -18,7 +18,7 @@ A avaliação de risco e as recomendações continuam centralizadas na base de c
 
 ## Integração com a interface e os idiomas
 
-O caminho da CLI é `main → analyze_directory_using → analyze_files → JavaAnalyzer.analyze`. Na interface interativa, `Tui` emite um `Cmd::Scan`; o runtime executa `analyze_directory` em uma thread e devolve um `Msg::Scanned`. O registro de `Language::Java` no seletor de analisadores atende aos dois caminhos.
+O caminho da CLI é `main → analyze_directory_using → analyze_files → JavaAnalyzer.analyze`. Na interface interativa, `Tui` emite um `Cmd::Scan`; o runtime executa `analyze_directory_using` em uma thread e devolve um `Msg::Scanned`. O registro de `Language::Java` no seletor de analisadores atende aos dois caminhos.
 
 O módulo Java produz os mesmos `Finding` das outras linguagens, sem depender do idioma. A avaliação e a apresentação existentes aplicam inglês ou português conforme `--lang` ou o ambiente. O JSON mantém seus nomes de campos, algoritmos e valores internos; traduz apenas os textos previstos pela implementação compartilhada. As descrições dos algoritmos na base existem nos dois idiomas.
 

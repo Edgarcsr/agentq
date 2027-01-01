@@ -29,10 +29,11 @@ pub use browser::Browser;
 pub use ui::set_nerd_font;
 
 use browser::Action;
-use engine::analysis::{Analysis, analyze_directory};
+use engine::analysis::{Analysis, analyze_directory_using};
 use engine::finding::Confidence;
 use engine::i18n::{Lang, fill};
 use engine::knowledge::KnowledgeBase;
+use engine::mosca::Mosca;
 use history::{Action as HistoryAction, History};
 use logo::Logo;
 use menu::{Action as MenuAction, Menu};
@@ -600,9 +601,19 @@ fn record(snapshot: &Snapshot) {
     let _ = recents.save();
 }
 
+/// How the scans the user asks for are made. It is chosen when the program
+/// starts and never changes while it runs, so the runtime keeps it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScanOptions {
+    /// Look inside test folders and test files too.
+    pub include_tests: bool,
+    /// The years that decide the urgency.
+    pub mosca: Mosca,
+}
+
 /// Does the work of a command, the slow ones on a background thread; the
 /// result comes back through `tx` as a message.
-fn perform(cmd: Cmd, tx: &Sender<Msg>) {
+fn perform(cmd: Cmd, tx: &Sender<Msg>, options: ScanOptions) {
     match cmd {
         Cmd::SaveSchedules(schedules) => {
             let _ = schedules.save();
@@ -611,7 +622,10 @@ fn perform(cmd: Cmd, tx: &Sender<Msg>) {
             let tx = tx.clone();
             thread::spawn(move || {
                 let uses = path.is_dir().then(|| {
-                    let analysis = analyze_directory(&path, lang);
+                    // The saved years and not the ones of this run: the same
+                    // schedule must give the same result in the desktop app.
+                    let mosca = Settings::load().mosca.unwrap_or_default();
+                    let analysis = analyze_directory_using(&path, lang, false, &mosca);
                     record(&Snapshot::from_analysis(
                         &path,
                         &analysis,
@@ -659,7 +673,11 @@ fn perform(cmd: Cmd, tx: &Sender<Msg>) {
         Cmd::Scan { id, path, lang } => {
             let tx = tx.clone();
             thread::spawn(move || {
-                let analysis = analyze_directory(&path, lang);
+                let ScanOptions {
+                    include_tests,
+                    mosca,
+                } = options;
+                let analysis = analyze_directory_using(&path, lang, include_tests, &mosca);
                 // The receiver is gone when the interface has already quit.
                 let _ = tx.send(Msg::Scanned {
                     id,
@@ -675,12 +693,14 @@ fn perform(cmd: Cmd, tx: &Sender<Msg>) {
 /// Runs the interface until the user quits.
 ///
 /// With `start` it opens analyzing that project; without it, on a browser to
-/// pick the project.
+/// pick the project. `options` applies to every scan the user asks for, but not
+/// to the scheduled ones, which follow the saved settings.
 pub fn run(
     start: Option<&Path>,
     hide_safe: bool,
     min_confidence: Confidence,
     lang: Lang,
+    options: ScanOptions,
 ) -> io::Result<()> {
     if !io::stdout().is_terminal() {
         return Err(io::Error::other(lang.t().needs_terminal));
@@ -696,7 +716,7 @@ pub fn run(
         previous_hook(info);
     }));
     let result = execute!(io::stdout(), EnableMouseCapture)
-        .and_then(|()| event_loop(&mut terminal, &mut tui));
+        .and_then(|()| event_loop(&mut terminal, &mut tui, options));
     let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
     result
@@ -709,12 +729,16 @@ const IDLE_POLL: Duration = Duration::from_millis(250);
 /// Time between frames of an animated screen (about 30 per second).
 const FRAME: Duration = Duration::from_millis(33);
 
-fn event_loop(terminal: &mut DefaultTerminal, tui: &mut Tui) -> io::Result<()> {
+fn event_loop(
+    terminal: &mut DefaultTerminal,
+    tui: &mut Tui,
+    options: ScanOptions,
+) -> io::Result<()> {
     let (tx, rx) = mpsc::channel();
     let mut last_frame = Instant::now();
     while !tui.should_quit() {
         for cmd in tui.drain_commands() {
-            perform(cmd, &tx);
+            perform(cmd, &tx, options);
         }
         terminal.draw(|frame| tui.render(frame))?;
 
