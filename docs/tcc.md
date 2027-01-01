@@ -11,7 +11,7 @@
 
 # agentq
 
-**Identificação de criptografia vulnerável à computação quântica em código-fonte, com recomendação de alternativas pós-quânticas conforme o propósito de cada uso. A primeira linguagem suportada é JavaScript/TypeScript (Node.js); Python, Java e Go vêm em seguida.**
+**Identificação de criptografia vulnerável à computação quântica em código-fonte, com recomendação de alternativas pós-quânticas conforme o propósito de cada uso. As linguagens analisadas são JavaScript/TypeScript (Node.js), Python e Java; Go está previsto.**
 
 Trabalho de Conclusão de Curso (em andamento) de Henrico Birochi, Edgar Camacho Seabra Ribeiro, Vítor Agostino Braghittoni e Nicholas Birochi.
 
@@ -34,7 +34,7 @@ Trabalho de Conclusão de Curso (em andamento) de Henrico Birochi, Edgar Camacho
 
 ## Resumo
 
-Computadores quânticos de grande porte quebrariam, com o algoritmo de Shor, a criptografia de chave pública hoje em uso (RSA, Diffie-Hellman e curvas elípticas). Em 2024 o NIST publicou os primeiros padrões pós-quânticos (FIPS 203, 204 e 205), e a migração passou a depender de uma etapa anterior e trabalhosa: saber onde e para que cada sistema usa criptografia. Este trabalho investiga se a análise sintática do código-fonte, com resolução de importações, apelidos e constantes, identifica esses usos melhor que a busca textual, e se é possível inferir o propósito de cada uso (troca de chaves, cifragem ou assinatura) para recomendar o substituto pós-quântico adequado. Foi construído o **agentq**, um analisador estático em Rust sobre tree-sitter, organizado em uma trilha por linguagem que alimenta uma base de conhecimento, uma avaliação de risco e relatórios comuns. A primeira trilha, para JavaScript/TypeScript (Node.js), está implementada; as de Python, Java e Go estão previstas. A base tem 34 algoritmos, e os relatórios saem em texto, JSON, Markdown e interface de terminal. Num corpus sintético de Node.js com 49 usos anotados, a ferramenta obteve precisão de 100% e recall de 95,9%, contra 67,4% e 63,3% de uma busca por palavras-chave. Esse corpus, porém, foi escrito pelos autores depois do analisador; numa sondagem com 26 padrões realistas fora dele, só 6 foram reportados na primeira medição, e 15 depois das correções que ela motivou. No corpus de avaliação publicado pelo qScan, uma ferramenta concorrente de análise léxica, o agentq encontrou 9 de 22 usos em JS, contra 21 de 22 do qScan; parte da diferença é escopo (configuração e dependências) e parte é critério. A validação em repositórios reais, a comparação com ferramentas existentes e a revisão sistemática da literatura ainda estão pendentes e são condição para qualquer conclusão sobre eficácia.
+Computadores quânticos de grande porte quebrariam, com o algoritmo de Shor, a criptografia de chave pública hoje em uso (RSA, Diffie-Hellman e curvas elípticas). Em 2024 o NIST publicou os primeiros padrões pós-quânticos (FIPS 203, 204 e 205), e a migração passou a depender de uma etapa anterior e trabalhosa: saber onde e para que cada sistema usa criptografia. Este trabalho investiga se a análise sintática do código-fonte, com resolução de importações, apelidos e constantes, identifica esses usos melhor que a busca textual, e se é possível inferir o propósito de cada uso (troca de chaves, cifragem ou assinatura) para recomendar o substituto pós-quântico adequado. Foi construído o **agentq**, um analisador estático em Rust sobre tree-sitter, organizado em uma trilha por linguagem que alimenta uma base de conhecimento, uma avaliação de risco e relatórios comuns. As trilhas de JavaScript/TypeScript (Node.js), Python e Java estão implementadas; a de Go está prevista. A base tem 34 algoritmos, os relatórios saem em texto, JSON, Markdown, SARIF e CBOM, e há interfaces de terminal e desktop. Num corpus sintético de Node.js com 70 usos anotados, a ferramenta obteve precisão de 100% e recall de 97,1%, contra 59,4% e 54,3% de uma busca por palavras-chave. Esse corpus, porém, foi escrito pelos autores depois do analisador; numa sondagem com 26 padrões realistas fora dele, só 6 foram reportados na primeira medição, e 15 depois das correções que ela motivou. No corpus de avaliação publicado pelo qScan, uma ferramenta concorrente de análise léxica, o agentq encontrou 9 de 22 usos em JS, contra 21 de 22 do qScan; parte da diferença era escopo (chaves SSH, configuração TLS e dependências; as duas últimas passaram a ser lidas depois dessa medição) e parte é critério. A validação em repositórios reais, a comparação com ferramentas existentes e a revisão sistemática da literatura ainda estão pendentes e são condição para qualquer conclusão sobre eficácia.
 
 **Palavras-chave:** criptografia pós-quântica; análise estática; inventário criptográfico; migração criptográfica; tree-sitter.
 
@@ -46,7 +46,7 @@ A segurança de RSA, Diffie-Hellman e das curvas elípticas depende da dificulda
 
 O risco não começa no dia em que a máquina existir. Tráfego cifrado gravado hoje pode ser decifrado depois (*harvest now, decrypt later*), o que afeta qualquer dado cujo sigilo precise durar mais que o tempo até esse dia. Mosca (2018) resume a conta: se o tempo que o dado precisa ficar secreto (*x*) somado ao tempo que a migração leva (*y*) for maior que o tempo até um computador quântico relevante (*z*), o dano já está contratado.
 
-Em agosto de 2024 o NIST publicou os padrões ML-KEM (FIPS 203), ML-DSA (FIPS 204) e SLH-DSA (FIPS 205), e o NIST IR 8547 propõe descontinuar os algoritmos vulneráveis ao longo da próxima década. As orientações de migração (NCCoE, SP 1800-38) colocam o **inventário criptográfico** como primeiro passo.
+Em agosto de 2024 o NIST publicou os padrões ML-KEM (FIPS 203), ML-DSA (FIPS 204) e SLH-DSA (FIPS 205), e a versão final do NIST IR 8547, de outubro de 2026, prevê descontinuar os algoritmos de chave pública vulneráveis depois de 2030 e proibi-los depois de 2035. As orientações de migração (NCCoE, SP 1800-38) colocam o **inventário criptográfico** como primeiro passo.
 
 ### 1.2 Problema
 
@@ -77,13 +77,13 @@ H1 tem evidência preliminar em corpus sintético ([6.1](#61-corpus-sintético))
 
 ### 1.5 Delimitação
 
-O trabalho trata de **código-fonte de aplicações**. A implementação começou por JavaScript/TypeScript (Node.js) e agora inclui Python; Java e Go continuam planejados, embora suas gramáticas já estejam ligadas ao parser. Ficam fora: configuração de TLS e infraestrutura de rede, certificados e chaves em arquivo, dependências transitivas (`node_modules` é ignorado), binários, e os requisitos de governança levantados nas histórias de usuário (visibilidade centralizada, conformidade, rastreabilidade de decisões e priorização por criticidade, US01 a US04). Só a US05, do desenvolvedor, é atendida.
+O trabalho trata de **código-fonte de aplicações**. A implementação começou por JavaScript/TypeScript (Node.js) e agora inclui Python e Java; Go continua planejado, embora sua gramática já esteja ligada ao parser. Do TLS, são lidas só as opções escritas como literais no código Node (`ciphers`, `ecdhCurve`, `sigalgs` e `dhparam`); das dependências, só os manifestos e lockfiles do npm. Ficam fora: infraestrutura de rede, certificados e chaves em arquivo, o código das dependências (`node_modules` é ignorado), binários, e os requisitos de governança levantados nas histórias de usuário (visibilidade centralizada, conformidade, rastreabilidade de decisões e priorização por criticidade, US01 a US04). Só a US05, do desenvolvedor, é atendida.
 
 A ferramenta também não é um detector de mau uso clássico de criptografia (IV fixo, modo ECB, senha com hash rápido). Esse é outro problema, com literatura própria ([seção 3](#3-trabalhos-relacionados)).
 
 ### 1.6 Contribuições pretendidas
 
-- Um analisador de código aberto com núcleo comum (base de conhecimento, inferência de propósito, avaliação e relatório) e trilhas por linguagem, inicialmente JavaScript/TypeScript e Python.
+- Um analisador de código aberto com núcleo comum (base de conhecimento, inferência de propósito, avaliação e relatório) e trilhas por linguagem, hoje JavaScript/TypeScript, Python e Java.
 - Um mecanismo de inferência de propósito que liga o achado à recomendação.
 - Um corpus anotado e um harness de avaliação reprodutível (`cargo run --bin eval`).
 
@@ -133,7 +133,7 @@ Diferença entre busca textual, casamento de padrões sobre a árvore sintática
 
 | Ferramenta | Linguagens | Técnica declarada | Situação em JS/TS | Propósito do uso | Avaliação publicada | Fonte |
 | --- | --- | --- | --- | --- | --- | --- |
-| **agentq** (este trabalho) | JS/TS; Python, Java e Go previstos | Árvore sintática com resolução de nomes local ao arquivo | Sim, 16 bibliotecas | Inferido pela variável da chave ou pelo arquivo | Corpus sintético próprio | — |
+| **agentq** (este trabalho) | JS/TS, Python e Java; Go previsto | Árvore sintática com resolução de nomes local ao arquivo | Sim, 16 bibliotecas | Inferido pela variável da chave ou pelo arquivo | Corpora sintéticos próprios | — |
 | [qScan](https://github.com/quantakrypto/pqc-tools) (Dandelion Labs) | 14, entre elas JS/TS, mais configuração, chaves SSH, PEM, dependências e IaC | Léxica: expressões regulares sobre o texto, com tratamento de alguns apelidos de import | Sim | Fixo por chamada: chave RSA vira KEM e chave EC vira ECDH, para ficar no pior caso | Recall 0,847 num corpus de 8 linguagens escrito sem olhar os detectores (0,955 em JS); auditoria manual em 4 repositórios reais | Código-fonte e `docs/validation/` do repositório (commit `6a81b55`) |
 | [cryptoscan](https://github.com/csnp/cryptoscan) (CSNP) | Mais de 15, entre elas JS/TS | Léxica: expressões regulares por linha | Sim | Rótulo pelas palavras da linha e das 5 anteriores ("sign", "encrypt", "auth"); a recomendação não usa o rótulo | Nenhuma encontrada | README e código das regras, do contexto e da recomendação no commit `3f520ee` |
 | [pqcheck](https://github.com/Rafael-Ryu/pqcheck) | Python e Go | AST em Python; `go/types` e tree-sitter em Go; sem fluxo de dados | Só o `package-lock.json` | Não: "a symbol match carries no intent" | Recall 0,989 e precisão 0,99 em 6 repositórios separados | README no PyPI (v0.1.0, pré-alfa) |
@@ -177,7 +177,7 @@ O JScamd **não trata de ameaça quântica**: nenhuma das 16 restrições fala d
 
 ### 3.3 Posicionamento
 
-"Primeira ferramenta que encontra criptografia vulnerável no código" não se sustenta em nenhuma das quatro linguagens. E, em cobertura, o agentq perde para o qScan: no corpus independente dele, o agentq encontrou 9 de 22 usos em JS, contra 21 de 22 do qScan ([6.5](#65-corpus-independente-do-qscan)). Parte da diferença é escopo (configuração TLS, chaves SSH e dependências, que o agentq não lê) e parte é estratégia: o qScan reporta qualquer menção a um nome de algoritmo, como `"RSA-OAEP"` numa constante, e o agentq só reporta chamadas a APIs criptográficas.
+"Primeira ferramenta que encontra criptografia vulnerável no código" não se sustenta em nenhuma das quatro linguagens. E, em cobertura, o agentq perde para o qScan: no corpus independente dele, o agentq encontrou 9 de 22 usos em JS, contra 21 de 22 do qScan ([6.5](#65-corpus-independente-do-qscan)). Parte da diferença é escopo (chaves SSH, que o agentq não lê, e configuração TLS e dependências, que ele só passou a ler depois dessa medição) e parte é estratégia: o qScan reporta qualquer menção a um nome de algoritmo, como `"RSA-OAEP"` numa constante, e o agentq só reporta chamadas a APIs criptográficas.
 
 O que diferencia o agentq, pelo que foi examinado, são três coisas, e todas ainda precisam ser demonstradas com dados:
 
@@ -195,7 +195,7 @@ Essa pergunta vale qualquer que seja o resultado. A hipótese esperada é que o 
 
 1. **JavaScript/TypeScript completa**, com avaliação em repositórios reais e comparação com qScan e Semgrep. É o caso principal.
 2. **Python como segunda trilha**, porque o analisador já começou e porque qScan, pqcheck e CBOMkit cobrem Python, todos com alguma avaliação publicada.
-3. **Java e Go** só se houver tempo para avaliá-las com o mesmo rigor; senão, ficam como trabalho futuro com a arquitetura pronta para recebê-las.
+3. **Java e Go** só se houver tempo para avaliá-las com o mesmo rigor. A trilha Java já está implementada, com corpus sintético próprio ([6.8](#68-corpus-sintético-da-trilha-java)); sem esse tempo, a avaliação dela em código real e a trilha Go ficam como trabalho futuro.
 
 Uma trilha por integrante do grupo é uma divisão natural, e resolve também o desequilíbrio de autoria do histórico do repositório. Para isso funcionar, o protocolo de avaliação ([4.3](#43-protocolo-de-avaliação)) e o formato do corpus precisam ser os mesmos em todas.
 
@@ -212,24 +212,27 @@ Pesquisa aplicada, no formato de *Design Science Research* (Hevner et al., 2004)
 | Revisão de literatura | **Pendente** |
 | Levantamento de requisitos (histórias de usuário) | Feito; só a US05 entrou no escopo |
 | Base de conhecimento de algoritmos | Feito (34 algoritmos) |
-| Detecção em JS/TS | Feito (16 bibliotecas) |
+| Detecção em JS/TS | Feito (16 bibliotecas, opções TLS e manifestos do npm) |
 | Detecção em Python | Implementada no núcleo comum; avaliação sintética inicial |
-| Detecção em Java e Go | **Pendente** (gramáticas ligadas ao parser) |
+| Detecção em Java | Implementada no núcleo comum (JCA/JCE); avaliação sintética |
+| Detecção em Go | **Pendente** (gramática ligada ao parser) |
 | Inferência de propósito | Feito, por variável e, na falta dela, por arquivo |
 | Avaliação e recomendação | Feito |
-| Relatórios e interface de terminal | Feito |
+| Relatórios, interfaces de terminal e desktop e servidor MCP | Feito |
 | Avaliação em corpus sintético | Feito, com as ressalvas de [7](#7-discussão-e-ameaças-à-validade) |
 | Avaliação em repositórios reais | **Pendente** |
-| Comparação com qScan e Semgrep | **Pendente** |
+| Comparação com qScan e Semgrep | Com o qScan, feita nos corpora ([6.5](#65-corpus-independente-do-qscan) e [6.6](#66-o-qscan-no-corpus-e-na-sondagem-do-agentq)); **pendente** em repositórios reais e com o Semgrep |
 | Redação da monografia | **Pendente** |
 
 ### 4.3 Protocolo de avaliação
 
 **Métricas.** Um uso é a tripla (arquivo, linha, algoritmo). Precisão = VP / (VP + FP); recall = VP / (VP + FN); F1 é a média harmônica. O acerto de propósito é calculado sobre os usos localizados corretamente.
 
-**Corpus sintético** (`eval/corpus/node`). Doze arquivos com marcadores `// @expect md5:hash`. Linhas sem marcador não devem gerar achado. Serve para detectar regressão, não para estimar desempenho.
+**Corpus sintético** (`eval/corpus/node`). Catorze arquivos com marcadores `// @expect md5:hash`. Linhas sem marcador não devem gerar achado. Serve para detectar regressão, não para estimar desempenho.
 
 **Piloto Python** (`eval/corpus/python`). Três arquivos e dois usos anotados com `# @expect`; compara o analisador sintático, a busca por palavras e o scanner léxico simples do PR antigo. É apenas um teste do protocolo e da integração, não uma estimativa de desempenho.
+
+**Corpus Java** (`eval/corpus/java`). Oito arquivos e 49 usos anotados com `// @expect`, com o mesmo papel do corpus de Node.
 
 **Sondagem fora do corpus** (`eval/probe/node`). Padrões realistas escritos sem olhar as regras da ferramenta, para estimar o que o corpus não mostra.
 
@@ -259,7 +262,7 @@ O protocolo é o mesmo para todas as linguagens; muda só a amostra e os baselin
 
 ### 5.1 Arquitetura
 
-Cada linguagem é uma trilha separada (um analisador atrás do mesmo trait `Analyzer`) que alimenta uma etapa comum de avaliação e relatório. As trilhas JS/TS e Python estão implementadas; Java e Go ainda não.
+Cada linguagem é uma trilha separada (um analisador atrás do mesmo trait `Analyzer`) que alimenta uma etapa comum de avaliação e relatório. As trilhas JS/TS, Python e Java estão implementadas; a de Go ainda não.
 
 ```mermaid
 flowchart TD
@@ -268,7 +271,8 @@ flowchart TD
 
     route -->|"JS / TS<br/>.js .jsx .mjs .cjs .ts .tsx .mts .cts"| parse
     route -->|"Python<br/>.py"| pyparse["Parser<br/>tree-sitter Python"]
-    route -->|"Java, Go"| pending["Só listados<br/>analisadores não construídos"]
+    route -->|"Java<br/>.java"| jparse
+    route -->|"Go"| pending["Só listado,<br/>não analisado"]
 
     subgraph jstrack ["Trilha JS/TS"]
         direction TB
@@ -285,25 +289,39 @@ flowchart TD
         pyrules --> pyfindings["Achados comuns<br/>algoritmo, propósito, tamanho e confiança"]
       end
 
-    infer --> assess["Avaliação<br/>base de conhecimento: risco quântico, urgência,<br/>alternativas adequadas ao propósito"]
+    subgraph javatrack ["Trilha Java"]
+        direction TB
+        jparse["Parser<br/>tree-sitter: Java"] --> jbind["Bindings e valores<br/>imports, escopos, constantes, apelidos de instâncias"]
+        jbind --> jrules["Regras JCA/JCE<br/>fábricas, inicialização, especificações de chave"]
+        jrules --> jraw["Achados<br/>arquivo, linha, algoritmo, propósito, tamanho de chave, confiança"]
+        jraw --> jinfer["Inferência de propósito<br/>segue a chave até initSign, init, doPhase,<br/>senão um palpite de baixa confiança pelo arquivo"]
+    end
+
+    infer --> assess["Avaliação<br/>base de conhecimento: ameaça, status no NIST,<br/>urgência, alternativas adequadas ao propósito"]
       pyfindings --> assess
+    jinfer --> assess
     assess --> filter["Filtros<br/>--min-confidence, --hide-safe"]
-    filter --> report["Relatório, mais urgente primeiro<br/>texto, JSON ou Markdown"]
+    filter --> report["Relatório, mais urgente primeiro<br/>texto, JSON, Markdown, SARIF ou CBOM"]
     pending --> report
 
-    corpus[("Corpora anotados<br/>eval/corpus/node e python")] -.->|"cargo run --bin eval"| metrics["Precisão, recall, F1<br/>contra busca e baseline léxico"]
+    corpus[("Corpora anotados<br/>eval/corpus/node, python e java")] -.->|"cargo run --bin eval"| metrics["Precisão, recall, F1<br/>contra busca e baseline léxico"]
     infer -.-> metrics
+    jinfer -.-> metrics
 ```
 
 ### 5.2 Detecção
 
 Cada arquivo é analisado com [tree-sitter](https://tree-sitter.github.io). O componente central, `Bindings`, liga cada nome ao módulo de origem, seguindo `require`, `import`, `import()`, desestruturação e apelidos. Um avaliador de valores lê argumentos literais, constantes, concatenação, templates e propriedades de objetos constantes. As regras ficam em Rust, uma por biblioteca.
 
-Bibliotecas reconhecidas: `crypto` do Node.js, Web Crypto (`crypto.subtle`), `jsonwebtoken`, `jose`, `node-forge`, `node-rsa`, `elliptic`, `tweetnacl`, `@noble/curves`, `@noble/ed25519`, `@noble/secp256k1`, `crypto-js`, `jsrsasign`, `openpgp`, `libsodium` e o plugin `jwt` do Better Auth. Usos pós-quânticos (`ml-kem`, `ml-dsa`, `slh-dsa` em `node:crypto` e `@noble/post-quantum`) são reportados como seguros.
+Bibliotecas reconhecidas: `crypto` do Node.js, Web Crypto (`crypto.subtle`), `jsonwebtoken`, `jose`, `node-forge`, `node-rsa`, `elliptic`, `tweetnacl`, `@noble/curves`, `@noble/ed25519`, `@noble/secp256k1`, `crypto-js`, `jsrsasign`, `openpgp`, `libsodium` e o plugin `jwt` do Better Auth. Usos pós-quânticos (`ml-kem`, `ml-dsa`, `slh-dsa` em `node:crypto` e `@noble/post-quantum`) são reportados como seguros. A trilha também lê as opções TLS escritas como literais (`ciphers`, `ecdhCurve`, `sigalgs` e `dhparam`) e os manifestos e lockfiles do npm. Uma dependência declarada não é uma chamada, por isso tem confiança média ou baixa.
 
 Em Python, a trilha resolve importações e apelidos antes de aplicar regras para `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT e `hashlib`. O scanner léxico da implementação anterior não participa da análise do produto; está isolado no crate `eval` (`crates/eval`) como baseline.
 
-Quando uma API conhecida recebe um nome de algoritmo que não está na base (`createCipheriv('camellia-256-cbc', ...)`), o uso não é descartado: aparece numa lista à parte, "fora da base de conhecimento", nos relatórios em texto, Markdown e JSON. A interface de terminal ainda não mostra essa lista.
+Em Java, a trilha reconhece as fábricas da JCA/JCE (`MessageDigest`, `Signature`, `Cipher`, `KeyPairGenerator` e outras), seguindo imports, constantes e instâncias. O [guia do analisador Java](java-analyzer.md) traz os detalhes.
+
+Quando uma chamada ao `node:crypto` recebe um nome de algoritmo que não está na base (`createCipheriv('camellia-256-cbc', ...)`), o uso não é descartado: aparece numa lista à parte, "fora da base de conhecimento", nos relatórios em texto, Markdown, JSON e SARIF. As bibliotecas JWT declaradas em manifestos, cujo algoritmo é configuração, vão para a mesma lista. As interfaces de terminal e desktop e o CBOM não a mostram.
+
+As demais regras (Web Crypto, `crypto-js`, TLS, Python e Java) omitem sem aviso o que não reconhecem, inclusive algoritmos que estão na base: DES, RC4, Blowfish, Ed448 e X448 em Python e Java, e DES e RC4 no `crypto-js`.
 
 ### 5.3 Inferência de propósito
 
@@ -314,7 +332,9 @@ Os propósitos são troca de chaves, cifragem, assinatura, hash, autenticação 
 1. **Por variável.** A ferramenta registra as variáveis que recebem a chave (`const { privateKey } = generateKeyPairSync('rsa')`) e procura as chamadas que as recebem, em qualquer biblioteca: `sign(null, dados, privateKey)`, `publicEncrypt(publicKey, ...)`, `jwt.sign(payload, privateKey, { algorithm: 'RS256' })`. A confiança do propósito fica **média**.
 2. **Por arquivo.** Se nenhuma chamada recebe a chave, valem as evidências da mesma biblioteca no arquivo que não estejam explicadas pela variável de outra chave. É um palpite, e a confiança do propósito fica **baixa**.
 
-Na trilha Python, a inferência é por variável: segue atribuições simples, desempacotamento de chaves e aliases diretos de `public_key()`, e invalida o vínculo quando a variável é reatribuída. Não usa o palpite por arquivo.
+Na trilha Python, a inferência é por variável: segue atribuições simples, desempacotamento de chaves e aliases diretos de `public_key()`, e invalida o vínculo quando a variável é reatribuída. Não usa o palpite por arquivo. A invalidação vale para as chaves, não para as constantes de texto, que conservam o primeiro valor ([seção 7](#7-discussão-e-ameaças-à-validade)).
+
+Na trilha Java, a inferência segue a chave do gerador até `initSign`, `initVerify`, `init` ou `doPhase`, e identifica cada variável pela declaração, não só pelo nome. Quando nenhuma operação recebe a chave, usa o palpite por arquivo.
 
 Nos dois níveis o propósito só é atribuído quando todas as evidências concordam. Duas chaves RSA no mesmo arquivo, uma que assina e outra que cifra, recebem propósitos diferentes. A ligação é pelo nome da variável dentro do arquivo: não segue a chave por parâmetros de função, campos de objeto ou outros arquivos.
 
@@ -322,18 +342,26 @@ Cada achado traz duas confianças: a da detecção, que diz o quanto a ferrament
 
 ### 5.4 Avaliação e urgência
 
-Cada achado é confrontado com a base em [`crates/engine/src/knowledge/algorithms.toml`](../crates/engine/src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, SHA-224, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
+Cada achado é confrontado com a base em [`crates/engine/src/knowledge/algorithms.toml`](../crates/engine/src/knowledge/algorithms.toml), que registra o que ameaça o algoritmo, o status dele no NIST, as datas de transição, as alternativas e as referências normativas. O campo `attack` separa os ataques quânticos (`shor`, `grover`) da fraqueza que não depende de computador quântico (`classical`): MD5, SHA-1, os hashes de 224 bits, RIPEMD-160, DES, 3DES, RC4 e Blowfish entram no inventário, mas o relatório diz que o problema deles é clássico.
 
-A urgência de um achado que o Shor quebra segue a desigualdade de Mosca: a migração está atrasada quando **x + y > z**, em que x é por quanto tempo o dado precisa continuar protegido, y é o tempo que a migração leva e z é o tempo até um computador quântico quebrar o algoritmo. O módulo [`mosca.rs`](../crates/engine/src/mosca.rs) calcula a margem m = x + y − z e classifica:
+A urgência é o maior de três pisos, calculados no módulo [`mosca.rs`](../crates/engine/src/mosca.rs):
 
-| Urgência | Condição | Com os valores padrão |
+1. **Status no NIST.** Proibido ou não aprovado dá urgência alta; uso legado, média; depreciado, baixa; aceitável, nenhuma.
+2. **Data de transição.** Ter uma data do NIST IR 8547 (depreciação depois de 2030 ou proibição depois de 2035) dá pelo menos urgência baixa.
+3. **Desigualdade de Mosca**, só para os algoritmos com data de proibição. A migração está atrasada quando **x + y > z**, em que x é por quanto tempo o dado precisa continuar protegido, y é o tempo que a migração leva e z são os anos inteiros entre a data da análise e 31/12/2035. A margem é m = x + y − z.
+
+| Urgência | Condição | Com os valores padrão, em 01/01/2027 (z = 8) |
 | --- | --- | --- |
-| Alta | m > 0 (já atrasada) | Troca de chaves, cifragem e propósito desconhecido: x = 10, y = 5, z = 9, m = 6 |
-| Média | −janela < m ≤ 0 (sem folga) | Assinatura, hash, MAC e derivação com algoritmo quebrado: x = 3, m = −1 |
-| Baixa | m ≤ −janela, ou margem reduzida pelo Grover, ou fraqueza clássica | AES-128, AES-192; MD5, SHA-1 |
-| Nenhuma | Algoritmo já seguro ou pós-quântico | |
+| Alta | m > 0 (já atrasada), ou algoritmo proibido ou não aprovado | RSA, DH e ECDH em troca de chaves, cifragem ou propósito desconhecido: x = 10, y = 5, m = 7. Pelo status: X25519, 3DES, RC4, MD5 e ChaCha20 |
+| Média | −janela < m ≤ 0 (sem folga), ou uso legado | Assinaturas RSA, ECDSA e Ed25519: x = 3, y = 5, m = 0. Pelo status: DSA |
+| Baixa | m ≤ −janela, ou algoritmo depreciado | SHA-1 |
+| Nenhuma | Algoritmo aceitável e sem data de transição | AES-128, AES-192, AES-256, SHA-256, ML-KEM, ML-DSA |
 
-Os cinco parâmetros (x para confidencialidade, x para autenticidade, y, z e a janela, de 3 anos) são configuráveis por `--confidentiality-years`, `--authenticity-years`, `--migration-years` e `--quantum-years`, ou na tabela `[mosca]` de `~/.agentq/config.toml`. Os padrões tomam z = 9 pelo prazo de 2035 do NIST IR 8547 e são hipóteses de trabalho, não medidas. Cada achado carrega a margem calculada, para que a classificação possa ser auditada. O Grover só reduz pela metade o nível de segurança, por isso não passa de baixa.
+Como z é contado até uma data fixa, a urgência do mesmo código sobe com o passar dos anos. Um propósito que não é certo nunca reduz a urgência: uma chave com assinatura apenas inferida usa o x do propósito desconhecido. E um achado de manifesto vai no máximo até a média, ou até a baixa quando a confiança é baixa (só no lockfile, em `devDependencies` ou em `peerDependencies`).
+
+O piso do status tem dois efeitos que o leitor do relatório precisa conhecer. O ChaCha20 sai com urgência alta e sem alternativa, porque o NIST não o aprova, embora a própria base diga que ele não precisa migrar por motivos quânticos. E X25519, X448 e DSA não têm data de proibição na base, então não têm margem, e os anos configurados não mudam a urgência deles.
+
+Os anos x de confidencialidade, x de autenticidade e y são configuráveis por `--confidentiality-years`, `--authenticity-years` e `--migration-years`. Os três e a janela, de 3 anos, também podem ser definidos na tabela `[mosca]` de `~/.agentq/config.toml`. O z não é configurável. Essas configurações só valem para os relatórios da linha de comando: as interfaces de terminal e desktop usam sempre os valores padrão, e o servidor MCP usa esses valores ou os anos enviados na chamada, de modo que o mesmo uso pode ter urgências diferentes em cada um. Os valores padrão são hipóteses de trabalho, não medidas. Os achados com data de proibição carregam a margem calculada, para que a classificação possa ser auditada.
 
 As alternativas dependem do propósito e de quão certo ele é:
 
@@ -349,7 +377,7 @@ Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chave
 
 ### 5.5 Relatórios e interface
 
-Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal.
+Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. Para integração contínua e auditoria, há também SARIF 2.1.0 e CBOM (CycloneDX 1.6), e `--fail-on` faz o comando terminar com status 3 a partir de uma urgência escolhida. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal. Há ainda um aplicativo desktop (GPUI), num crate à parte, sobre a mesma análise.
 
 ### 5.5.1 Servidor MCP
 
@@ -359,7 +387,7 @@ O crate [`mcp`](../crates/mcp) expõe o motor como um servidor do Model Context 
 
 ```sh
 cargo run --bin agentq -- <diretório>                      # o padrão é o diretório atual
-cargo run --bin agentq -- <diretório> --format markdown    # text (padrão), json ou markdown
+cargo run --bin agentq -- <diretório> --format markdown    # text (padrão), json, markdown, sarif ou cbom
 cargo run --bin agentq -- <diretório> -o relatorio.json -f json
 cargo run --bin agentq -- <diretório> --hide-safe --min-confidence medium
 cargo run --bin agentq -- --tui                            # escolhe um projeto e navega pelos achados
@@ -378,24 +406,28 @@ Exemplo de saída:
 [HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: High, purpose inferred: Medium)
     crypto.generateKeyPairSync('rsa', {
     Why: Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help. Traffic or data protected this way can be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later).
-    Replace with: ML-KEM (CRYSTALS-Kyber)
-    Implementations: @noble/post-quantum (JavaScript), liboqs and liboqs-python, OpenSSL 3.5 or later, Bouncy Castle 1.79 or later (Java), crypto/mlkem (Go 1.24 or later)
+    Replace with (encryption, inferred): ML-KEM (CRYSTALS-Kyber) with a symmetric cipher
+    If used for key exchange: ML-KEM (CRYSTALS-Kyber)
+    If used for signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)
+    Note: Use a hybrid scheme that combines the classical algorithm with ML-KEM, so security holds if either one is broken.
+    Note: RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. Key transport and RSA encryption are replaced by ML-KEM (a KEM, used together with a symmetric cipher for the data); signatures by ML-DSA or SLH-DSA. For firmware and software signing, the stateful LMS and XMSS schemes (SP 800-208) are also approved, but need strict state management.
+    Note: The purpose of this key is not certain; confirm how it is used before choosing the replacement.
 ```
 
 ## 6. Resultados
 
 ### 6.1 Corpus sintético
 
-Doze arquivos, 109 linhas, 49 usos anotados. Resultado completo em [`eval/results/node.md`](../eval/results/node.md), regerado em 10/11/2026 depois das correções da seção 6.2.
+Catorze arquivos, 165 linhas, 70 usos anotados. Resultado completo em [`eval/results/node.md`](../eval/results/node.md), regerado em 31/12/2026. Até 10/11/2026 o corpus tinha 12 arquivos e 49 usos, dos quais 47 eram encontrados.
 
 | | VP | FP | FN | Precisão | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| agentq | 47 | 0 | 2 | 100,0% | 95,9% | 97,9% |
-| busca por palavras-chave | 31 | 15 | 18 | 67,4% | 63,3% | 65,3% |
+| agentq | 68 | 0 | 2 | 100,0% | 97,1% | 98,6% |
+| busca por palavras-chave | 38 | 26 | 32 | 59,4% | 54,3% | 56,7% |
 
-O intervalo de confiança de 95% do recall (Wilson, 47 de 49) vai de 86,3% a 98,9%. Dos 20 algoritmos, 10 aparecem uma única vez no corpus, então os valores por algoritmo não dizem nada estatisticamente.
+O intervalo de confiança de 95% do recall (Wilson, 68 de 70) vai de 90,2% a 99,2%. Dos 21 algoritmos, 8 aparecem uma única vez no corpus, então os valores por algoritmo não dizem nada estatisticamente.
 
-Os dois falsos negativos são limitações conhecidas: algoritmo passado como parâmetro de função e chamada dentro de callback de promise. O propósito foi acertado em 47 de 47 usos. Antes da inferência por variável eram 44 de 46: um `jwt.sign` com RS256 fazia duas chaves RSA sem relação serem classificadas como de assinatura.
+Os dois falsos negativos são limitações conhecidas: algoritmo passado como parâmetro de função e módulo recebido no callback de `import('crypto').then(...)`. O propósito foi acertado em 68 de 68 usos. Antes da inferência por variável, no corpus menor de então, eram 44 de 46: um `jwt.sign` com RS256 fazia duas chaves RSA sem relação serem classificadas como de assinatura.
 
 Duas anotações do gabarito mudaram junto com a ferramenta: o HMAC passou de "hash" para "mac", e `sign('sha256', ...)` ganhou um marcador para o hash, que antes não era reportado.
 
@@ -430,6 +462,8 @@ Para estimar o que o corpus esconde, [`eval/probe/node/probe.js`](../eval/probe/
 
 A sondagem não é uma medida de recall: são padrões escolhidos para estressar a ferramenta. E, como as correções foram feitas olhando para ela, **deixou de ser código não visto**; o "depois" mostra só que os defeitos conhecidos foram tratados. A próxima medida honesta precisa de código que a ferramenta nunca viu ([4.3](#43-protocolo-de-avaliação)).
 
+A tabela é de novembro de 2026 e não foi refeita. Depois dela o agentq passou a ler opções TLS, e a linha do `tls.createServer` hoje é detectada pela lista de cifras; a versão mínima continua sem ser examinada.
+
 ### 6.3 Repositórios reais
 
 **Pendente.** Tabela a preencher seguindo o protocolo de [4.3](#43-protocolo-de-avaliação):
@@ -440,7 +474,7 @@ A sondagem não é uma medida de recall: são padrões escolhidos para estressar
 
 ### 6.4 Desempenho
 
-A análise do corpus leva cerca de 7 ms. O número só indica ordem de grandeza: são 109 linhas. Falta medir tempo e memória em repositórios grandes.
+A análise do corpus leva cerca de 12 ms. O número só indica ordem de grandeza: são 165 linhas. Falta medir tempo e memória em repositórios grandes.
 
 ### 6.5 Corpus independente do qScan
 
@@ -461,7 +495,7 @@ O qScan publica um corpus de recall escrito pelos autores dele "sem olhar os det
 
 O que o agentq perdeu:
 
-- **Configuração TLS, chaves em `authorized_keys` e dependências no `package.json`** (8 usos): fora do escopo atual.
+- **Configuração TLS, chaves em `authorized_keys` e dependências no `package.json`** (8 usos): fora do escopo na data da medição. Depois dela o agentq passou a ler opções TLS e manifestos do npm; as chaves SSH continuam fora, e a medida não foi refeita.
 - **`"RSA-OAEP-256"` como constante e como rótulo de `case`, num módulo que usa `jose`** (3 usos): não há chamada de API com esse algoritmo no arquivo; o agentq não reporta strings soltas, por desenho. É discutível se isso é uma falha ou uma diferença de critério, e vale discutir no texto.
 - **`crypto.sign(null, ...)` e `verify(null, ...)` com uma chave lida de arquivo** (2 usos): nem o algoritmo nem o tipo da chave aparecem no código. O qScan reporta como assinatura não classificada; o agentq poderia fazer o mesmo.
 
@@ -471,7 +505,7 @@ Também há uma diferença de propósito visível no mesmo corpus: em `wallet-si
 
 ### 6.6 O qScan no corpus e na sondagem do agentq
 
-O qScan 0.12.0 foi executado num contêiner Docker sem rede, com sistema de arquivos só de leitura e sem capacidades ([`eval/external/qscan-docker`](../eval/external/qscan-docker/Dockerfile)), pelo script [`eval/external/qscan_compare.py`](../eval/external/qscan_compare.py). Os marcadores `// @expect` foram removidos antes, porque um scanner léxico leria as respostas neles. A comparação cobre só os algoritmos de chave pública quebrados pelo Shor, que é o que o qScan reporta. Resultado em [`eval/external/qscan-compare.md`](../eval/external/qscan-compare.md):
+O qScan 0.12.0 foi executado num contêiner Docker sem rede, com sistema de arquivos só de leitura e sem capacidades ([`eval/external/qscan-docker`](../eval/external/qscan-docker/Dockerfile)), pelo script [`eval/external/qscan_compare.py`](../eval/external/qscan_compare.py). Os marcadores `// @expect` foram removidos antes, porque um scanner léxico leria as respostas neles. A comparação cobre só os algoritmos de chave pública quebrados pelo Shor, que é o que o qScan reporta. Ela é de novembro de 2026, com o corpus de 49 usos, antes de o agentq ler opções TLS e manifestos do npm. Resultado em [`eval/external/qscan-compare.md`](../eval/external/qscan-compare.md):
 
 | Corpus do agentq, 23 usos de chave pública | agentq | qScan |
 | --- | ---: | ---: |
@@ -515,6 +549,19 @@ O corpus [`eval/corpus/python`](../eval/corpus/python) tem três arquivos e dois
 
 Esse corpus é uma checagem de integração escrita pelos autores, não uma avaliação externa nem evidência de desempenho em projetos Python reais. O código léxico fica restrito ao harness de avaliação e não é registrado como analisador do produto.
 
+### 6.8 Corpus sintético da trilha Java
+
+O corpus [`eval/corpus/java`](../eval/corpus/java) tem 8 arquivos, 158 linhas e 49 usos anotados. Resultado completo em [`eval/results/java.md`](../eval/results/java.md):
+
+| | VP | FP | FN | Precisão | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| agentq | 47 | 0 | 2 | 100,0% | 95,9% | 97,9% |
+| busca por palavras-chave | 19 | 16 | 30 | 54,3% | 38,8% | 45,2% |
+
+Os dois falsos negativos dependem do retorno de um método e de uma configuração lida em tempo de execução. O propósito foi acertado nos 47 usos localizados.
+
+O recall não conta os algoritmos que as regras Java não reconhecem ([5.2](#52-detecção)). O corpus só tem um caso desses, `Signature.getInstance("Ed448")`, e o anota como uma linha que não deve gerar achado, com o comentário de que o Ed448 ainda não está na base, o que já não é verdade. Valem aqui as mesmas ressalvas do corpus de Node: ele foi escrito pelos autores e serve para detectar regressão.
+
 ## 7. Discussão e ameaças à validade
 
 **Validade de construção.**
@@ -531,7 +578,7 @@ Esse corpus é uma checagem de integração escrita pelos autores, não uma aval
 
 **Validade externa.**
 
-- Duas linguagens implementadas, mas só 109 linhas de corpus JS/TS e 11 linhas no piloto Python, tudo sintético; nenhum repositório real. Os resultados de cada trilha precisam ser medidos separadamente.
+- Três linguagens implementadas, mas só 165 linhas de corpus JS/TS, 158 de Java e 11 no piloto Python, tudo sintético; nenhum repositório real. Os resultados de cada trilha precisam ser medidos separadamente.
 - Frameworks que escondem a criptografia (bibliotecas de autenticação, ORMs, SDKs de nuvem) estão quase ausentes: só o Better Auth tem regra.
 
 **Validade de conclusão.**
@@ -541,10 +588,11 @@ Esse corpus é uma checagem de integração escrita pelos autores, não uma aval
 **Limitações da ferramenta.**
 
 - A resolução de nomes é local ao arquivo e não segue valores por parâmetros, campos de objeto ou retornos de função.
+- Em JS/TS e Python, uma constante declarada duas vezes no mesmo arquivo, por exemplo em duas funções, fica com o primeiro valor, assim como um texto reatribuído em Python. O algoritmo errado é então reportado com confiança alta. Em Java isso não acontece.
 - Em JavaScript, a inferência por variável e por arquivo ainda depende de nomes no arquivo. Em Python, atribuições diretas, desempacotamento e aliases de `public_key()` são seguidos com invalidação por reatribuição; parâmetros, campos de objeto, transformações arbitrárias e outros arquivos não são.
-- Algoritmos fora da base são listados à parte nos relatórios, mas não na interface de terminal, e só quando o nome é um literal.
-- O modelo de urgência ignora o contexto: tempo de vida do dado, exposição do sistema e os prazos do NIST IR 8547. Uma assinatura de firmware com validade de vinte anos recebe a mesma urgência de um token que expira em uma hora.
-- Um resultado sem achados não significa ausência de criptografia vulnerável: TLS, certificados, dependências e outras linguagens não são vistos.
+- Algoritmos fora da base só são listados à parte nas chamadas ao `node:crypto` com o nome legível no código, e a lista não aparece nas interfaces de terminal e desktop nem no CBOM. As outras regras omitem sem aviso o que não reconhecem, até algoritmos que a base tem ([5.2](#52-detecção)).
+- O modelo de urgência usa os prazos do NIST IR 8547, mas os mesmos anos para todos os usos do mesmo tipo: ignora o tempo de vida de cada dado e a exposição do sistema. Uma assinatura de firmware com validade de vinte anos recebe a mesma urgência de um token que expira em uma hora.
+- Um resultado sem achados não significa ausência de criptografia vulnerável: certificados, opções TLS que não são literais, dependências fora do npm e outras linguagens não são vistos. Na linha de comando e na interface de terminal, um projeto em Go ou um arquivo que não está em UTF-8 fica sem achados e sem aviso.
 
 ## 8. Lacunas a fechar antes da banca
 
@@ -555,21 +603,21 @@ Em ordem de prioridade. As quatro primeiras decidem se o trabalho se sustenta.
 3. **Avaliação em repositórios reais, com conjunto de teste separado e anotação independente.** É o que dá validade externa. Fixar os limiares de H2 e H3 antes de medir.
 4. **Enunciar a contribuição e o plano de linguagens** como em [3.3](#33-posicionamento): comparação entre análise léxica e sintática com inferência de propósito, decidindo agora até onde as trilhas de Python, Java e Go vão.
 5. **Ablação da inferência de propósito:** sem inferência, por arquivo e por variável, em código real.
-6. **Saída em CBOM (CycloneDX 1.6) e SARIF.** Custa pouco, é o que as outras ferramentas emitem, é a lacuna do CBOMkit em JS/TS e é o que permite comparar resultados entre ferramentas de forma automática nas outras linguagens.
+6. **Usar as saídas em CBOM (CycloneDX 1.6) e SARIF na comparação.** As duas já existem. São o que as outras ferramentas emitem e permitem comparar resultados de forma automática nas outras linguagens. Falta o CBOM registrar os usos a revisar manualmente.
 7. **Ampliar e avaliar Python** além do piloto: revisar as regras com anotação independente, cobrir fluxos por parâmetros e objetos, e executar a trilha em repositórios reais separados dos casos usados para ajuste.
-8. **Buracos de detecção que restam em JS/TS:** algoritmo em campo de objeto, em ternário ou vindo de outro arquivo; `crypto.sign` com chave de tipo desconhecido; lista "fora da base" na interface de terminal.
+8. **Buracos de detecção que restam em JS/TS:** algoritmo em campo de objeto, em ternário ou vindo de outro arquivo; `crypto.sign` com chave de tipo desconhecido; lista "fora da base" na interface de terminal. Em Java, Python e `crypto-js`, falta reconhecer algoritmos que já estão na base.
 9. **Alinhar escopo e requisitos.** As histórias de usuário falam em governança, conformidade e priorização por criticidade; a ferramenta atende uma de cinco. Dizer isso na delimitação, como feito em [1.5](#15-delimitação).
-10. **Equilibrar o esforço.** A interface de terminal tem cerca de 5.100 linhas, mais que todo o resto do código somado. Para a banca, o peso está na análise e na avaliação.
-11. **Nome.** "agentq" sugere um agente de IA, e não há nenhum. Vale uma frase explicando, ou a pergunta virá.
+10. **Equilibrar o esforço.** As interfaces de terminal e desktop somam cerca de 10.000 linhas, contra cerca de 12.000 do motor de análise, com os testes incluídos nas duas contas. Para a banca, o peso está na análise e na avaliação.
+11. **Nome.** "agentq" sugere um agente de IA, e não há nenhum dentro da ferramenta. A explicação está em [5.5.1](#551-servidor-mcp); vale levá-la para a introdução, ou a pergunta virá.
 12. **Autoria.** O histórico do repositório concentra quase todos os commits em um integrante. Registrar no texto a divisão de trabalho do grupo (uma trilha de linguagem por integrante, anotação, revisão de literatura, redação).
 
-Já tratados nesta versão: separação entre fraqueza clássica e quântica, propósitos MAC e derivação de chaves, algoritmos fora da base listados em vez de descartados, cifras e hashes legados, Ed448 e X448, PBKDF2 e HKDF, e inferência de propósito pela variável da chave.
+Já tratados nesta versão: separação entre fraqueza clássica e quântica, propósitos MAC e derivação de chaves, algoritmos fora da base listados em vez de descartados nas chamadas ao `node:crypto`, cifras e hashes legados, Ed448 e X448 em JS/TS, PBKDF2 e HKDF, inferência de propósito pela variável da chave, opções TLS e manifestos do npm, trilha Java, saídas SARIF e CBOM, e servidor MCP.
 
 ## 9. Conclusão parcial e trabalhos futuros
 
-O protótipo executa o fluxo inteiro para JavaScript/TypeScript e Python. Os corpora sintéticos mostram que o harness compara busca textual, análise léxica e análise sintática, mas não permitem concluir desempenho em código real. A sondagem da seção 6.2 indica que a cobertura em código real pode ser bem menor que a do corpus, e a pergunta de pesquisa continua em aberto até avaliações independentes em repositórios reais e comparação com outras ferramentas.
+O protótipo executa o fluxo inteiro para JavaScript/TypeScript, Python e Java. Os corpora sintéticos mostram que o harness compara busca textual, análise léxica e análise sintática, mas não permitem concluir desempenho em código real. A sondagem da seção 6.2 indica que a cobertura em código real pode ser bem menor que a do corpus, e a pergunta de pesquisa continua em aberto até avaliações independentes em repositórios reais e comparação com outras ferramentas.
 
-Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não couberem no prazo; análise de configuração de TLS, certificados e dependências; resolução de nomes entre arquivos; e um modelo de urgência que considere o tempo de vida do dado e os prazos regulatórios.
+Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não couberem no prazo; análise de certificados, de configuração TLS fora do código e de dependências fora do npm; resolução de nomes entre arquivos; e um modelo de urgência que considere o tempo de vida de cada dado.
 
 ## Equipe
 
@@ -580,7 +628,7 @@ Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não co
 
 ## Referências
 
-> Lista de trabalho, ainda não no formato final da ABNT (NBR 6023). Cada item precisa ser lido e conferido na fonte antes de entrar na monografia. A situação de normas em andamento (NIST IR 8547, FIPS 206, HQC) muda e deve ser verificada na data da entrega.
+> Lista de trabalho, ainda não no formato final da ABNT (NBR 6023). Cada item precisa ser lido e conferido na fonte antes de entrar na monografia. A situação de normas em andamento (FIPS 206, HQC) muda e deve ser verificada na data da entrega.
 
 **Computação quântica e ataques**
 
@@ -602,7 +650,7 @@ Trabalhos futuros, depois das lacunas acima: as trilhas de linguagem que não co
 - NIST. *FIPS 205*: Stateless Hash-Based Digital Signature Standard. 2024.
 - NIST. *IR 8413*: Status report on the third round of the NIST post-quantum cryptography standardization process. 2022.
 - NIST. *IR 8545*: Status report on the fourth round of the NIST post-quantum cryptography standardization process. 2025.
-- NIST. *IR 8547*: Transition to post-quantum cryptography standards. Rascunho público inicial de 2024; conferir se há versão final.
+- NIST. *IR 8547*: Transition to post-quantum cryptography standards. Versão final, out. 2026. DOI [10.6028/NIST.IR.8547](https://doi.org/10.6028/NIST.IR.8547).
 - NIST. *SP 800-131A*: Transitioning the use of cryptographic algorithms and key lengths.
 - NIST NCCoE. *SP 1800-38*: Migration to post-quantum cryptography. [Página do projeto](https://www.nccoe.nist.gov/applied-cryptography/migration-to-pqc).
 - NSA. *Commercial National Security Algorithm Suite 2.0 (CNSA 2.0)*. 2022.

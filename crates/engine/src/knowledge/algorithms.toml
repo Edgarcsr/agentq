@@ -50,12 +50,12 @@
 #   deprecate_after    (optional) Date after which NIST IR 8547 deprecates the
 #                      algorithm; any policy date sets a low urgency floor.
 #   disallow_after     (optional) Date after which NIST IR 8547 disallows it. Its
-#                      presence enables Mosca's inequality, using the years until
-#                      deprecate_after as quantum_years (or disallow_after if no
-#                      deprecation date exists). Both dates exist only for quantum-
-#                      vulnerable public-key algorithms. IR 8547 gives just the year
-#                      ("after 2030", "after 2035"), so dates use December 31 of that
-#                      year. Native TOML dates (YYYY-MM-DD).
+#                      presence enables Mosca's inequality, whose z is the whole
+#                      years left until this date; deprecate_after is not used in it.
+#                      Both dates exist only for quantum-vulnerable public-key
+#                      algorithms. IR 8547 gives just the year ("after 2030", "after
+#                      2035"), so dates use December 31 of that year. Native TOML
+#                      dates (YYYY-MM-DD).
 #   references         Standards and papers backing the entry.
 
 version = "2026-12"

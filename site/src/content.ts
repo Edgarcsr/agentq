@@ -119,8 +119,8 @@ const en: Content = {
     title: "What it covers today",
     languages: "Languages",
     languagesBody:
-      "JavaScript, TypeScript (Node.js) and Python, plus npm manifests and TLS settings.",
-    planned: "Java and Go files are listed but not analyzed yet.",
+      "JavaScript, TypeScript (Node.js), Python and Java, plus npm manifests and TLS settings.",
+    planned: "Go files are listed but not analyzed yet.",
     formats: "Reports",
     formatsBody:
       "Text, JSON, Markdown, SARIF 2.1.0 and CycloneDX 1.6 CBOM, in English or Brazilian Portuguese.",
@@ -213,8 +213,8 @@ const pt: Content = {
     title: "O que cobre hoje",
     languages: "Linguagens",
     languagesBody:
-      "JavaScript, TypeScript (Node.js) e Python, além de manifestos do npm e configuração de TLS.",
-    planned: "Arquivos Java e Go são listados, mas ainda não analisados.",
+      "JavaScript, TypeScript (Node.js), Python e Java, além de manifestos do npm e configuração de TLS.",
+    planned: "Arquivos Go são listados, mas ainda não analisados.",
     formats: "Relatórios",
     formatsBody:
       "Texto, JSON, Markdown, SARIF 2.1.0 e CBOM CycloneDX 1.6, em inglês ou português.",

@@ -98,12 +98,18 @@ const SAMPLE: { text: string; tone?: Tone }[][] = [
     },
   ],
   [
-    { text: "    Replace with:", tone: "accent" },
-    { text: " ML-KEM (CRYSTALS-Kyber)" },
+    { text: "    Replace with (encryption, inferred):", tone: "accent" },
+    { text: " ML-KEM (CRYSTALS-Kyber) with a symmetric cipher" },
   ],
   [
     {
-      text: "    Implementations: @noble/post-quantum, liboqs, OpenSSL 3.5 or later, ...",
+      text: "    If used for key exchange: ML-KEM (CRYSTALS-Kyber)",
+      tone: "dim",
+    },
+  ],
+  [
+    {
+      text: "    If used for signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)",
       tone: "dim",
     },
   ],

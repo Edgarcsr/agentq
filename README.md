@@ -27,13 +27,15 @@ The prototype runs the whole workflow for **JavaScript, TypeScript (Node.js), Py
 1. **Scan.** Walks a directory, respects `.gitignore`, skips dependency and build folders (`node_modules`, `vendor`, `target`, `build`, `dist`, `.next`, `coverage`, `.git`) and tests (folders such as `test`, `tests`, `__tests__`, `spec`, `e2e`, `fixtures`, and files such as `*.test.ts`, `*.spec.js`, `test_*.py`; `--include-tests` brings them back), and lists files in the supported languages and the dependency manifests (`package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`).
 2. **Detect.** Parses each JS/TS file (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), each Python file, and each Java file (`.java`) with [tree-sitter](https://tree-sitter.github.io) and reports cryptographic calls with their location, algorithm, purpose, and key size when it can be read from the code. It follows imports, destructuring, aliases, constants, string concatenation, and template literals, and asynchronous code too (`util.promisify`, callbacks, `await`, `.then`), so `const { createHash: h } = require('node:crypto'); h('md5')` is found, while the same words in comments, strings, or shadowing parameters are not. It also reads TLS configuration (`tls`, `https` and `http2`): the cipher suites in `ciphers` (each names a key exchange, an authentication algorithm and a cipher), the curves in `ecdhCurve` (a hybrid such as `X25519MLKEM768` counts as post-quantum), `sigalgs` and `dhparam`. The Python analyzer resolves imports and aliases and applies rules for `cryptography`, PyCryptodome, PyNaCl, `rsa`, `ecdsa`, PyJWT, and `hashlib`; comments and strings are not treated as calls. The Java analyzer follows JDK imports, static imports, fully qualified names, constants, and instance aliases, and follows each generated key through variables (`pair = generator.generateKeyPair()`, `signer.initSign(pair.getPrivate())`) to infer its purpose.
 3. **Read dependencies.** Packages that bring public-key cryptography (`elliptic`, `node-rsa`, `node-forge`, `tweetnacl`, `ethers`, ...), weak hashes (`md5`, `sha1`) or post-quantum algorithms (`@noble/post-quantum`) are reported from the manifests, listed in [`crates/engine/src/knowledge/packages.toml`](crates/engine/src/knowledge/packages.toml). A declared dependency is not a call, so it has `Medium` confidence (`Low` in `devDependencies` and `peerDependencies`), and `Low` when only a lockfile lists it, as a dependency of a dependency. JWT libraries (`jsonwebtoken`, `jose`, ...) take the algorithm as configuration, so they go to the list for manual review.
-4. **Infer purpose.** An RSA or EC key pair does not say whether it signs, encrypts, or agrees on secrets. The purpose is inferred from the calls that receive the variable holding the key (`sign(null, data, privateKey)`, `publicEncrypt(publicKey, ...)`), with `medium` confidence. When no call receives it, other uses in the same file give a guess with `low` confidence. This confidence is about the purpose only and is reported apart from the confidence of the detection, which stays the same: the call that creates the key is just as certain. `--min-confidence` looks only at the detection. In Python the inference follows direct assignments, tuple unpacking and `public_key()` aliases, and a reassignment invalidates the earlier binding. In Java it follows the key from the generator to `initSign`, `initVerify`, `init` or `doPhase`. Purposes are key exchange, encryption, signature, hash, message authentication (HMAC) and key derivation (PBKDF2, HKDF).
-5. **Assess.** Each finding is matched against a knowledge base ([`crates/engine/src/knowledge/algorithms.toml`](crates/engine/src/knowledge/algorithms.toml), 34 algorithms) that records what threatens it (Shor, Grover, or a classical weakness such as MD5's collisions), an urgency, and the NIST post-quantum alternatives, with libraries that implement them. When the code states the purpose, only the alternatives that fit it are listed. When the purpose was inferred, the ones that fit come first, followed by the ones for each other purpose the algorithm can have, since the inference may be wrong. When the purpose is unknown, each possible purpose is listed with the alternatives that fit it. Calls that name an algorithm missing from the knowledge base are listed apart for manual review.
-6. **Report.** Text, JSON, or Markdown, most urgent first.
+4. **Infer purpose.** An RSA or EC key pair does not say whether it signs, encrypts, or agrees on secrets. The purpose is inferred from the calls that receive the variable holding the key (`sign(null, data, privateKey)`, `publicEncrypt(publicKey, ...)`), with `medium` confidence. When no call receives it, other uses in the same file give a guess with `low` confidence. This confidence is about the purpose only and is reported apart from the confidence of the detection, which stays the same: the call that creates the key is just as certain. `--min-confidence` looks only at the detection. In Python the inference follows direct assignments, tuple unpacking and `public_key()` aliases, and a reassignment invalidates the earlier binding of the key (but not of a string constant, see [Known limitations](#known-limitations)). In Java it follows the key from the generator to `initSign`, `initVerify`, `init` or `doPhase`. Purposes are key exchange, encryption, signature, hash, message authentication (HMAC) and key derivation (PBKDF2, HKDF).
+5. **Assess.** Each finding is matched against a knowledge base ([`crates/engine/src/knowledge/algorithms.toml`](crates/engine/src/knowledge/algorithms.toml), 34 algorithms) that records what threatens it (Shor, Grover, or a classical weakness such as MD5's collisions), its NIST status, its NIST transition dates and the alternatives. The urgency is the highest of what the status, the dates and Mosca's inequality give. When the code states the purpose, only the alternatives that fit it are listed. When the purpose was inferred, the ones that fit come first, followed by the ones for each other purpose the algorithm can have, since the inference may be wrong. When the purpose is unknown, each possible purpose is listed with the alternatives that fit it. A `node:crypto` call that names an algorithm missing from the knowledge base is listed apart for manual review, as are the JWT libraries of step 3. The other rules (Web Crypto, `crypto-js`, TLS, Python and Java) leave out what they do not recognize, without a warning.
+6. **Report.** Text, JSON, or Markdown, most urgent first, plus [SARIF and CBOM](#in-ci-sarif-cbom-and---fail-on) for pipelines and audits.
 
 ### How it works
 
-Each language is a separate track (an analyzer behind the same `Analyzer` trait) that feeds a shared assessment and report stage. JS/TS, Python, and Java analyzers are implemented; Go remains planned. The CLI and the terminal interface both use `analyze_directory`, so Java findings also appear in background scans, overview charts, translated advice, and filtered results.
+Each language is a separate track (an analyzer behind the same `Analyzer` trait) that feeds a shared assessment and report stage. JS/TS, Python, and Java analyzers are implemented; Go remains planned. Every interface runs this same pipeline, so Java findings also appear in background scans, overview charts, translated advice, and filtered results.
+
+The settings are not shared, though. The years of Mosca's inequality (10 for confidentiality, 3 for authenticity and 5 for the migration) can be changed with `--confidentiality-years`, `--authenticity-years` and `--migration-years`, or in the `[mosca]` table of `~/.agentq/config.toml`, but only the command-line reports use them. The terminal and desktop interfaces always use the defaults, and the MCP server uses the defaults or the years sent in the call, so the same use can have a different urgency in each. With `--tui`, those three flags, `--include-tests` and `--fail-on` are ignored.
 
 ```mermaid
 flowchart TD
@@ -43,7 +45,7 @@ flowchart TD
     route -->|"JS / TS<br/>.js .jsx .mjs .cjs .ts .tsx .mts .cts"| parse
     route -->|"Python<br/>.py"| pyparse["Parse<br/>tree-sitter Python"]
     route -->|"Java<br/>.java"| jparse
-    route -->|"Go"| pending["Show as <br/>'analyzers not built yet'"]
+    route -->|"Go"| pending["Listed only,<br/>not analyzed"]
 
     subgraph jstrack ["JS/TS track"]
         direction TB
@@ -68,11 +70,11 @@ flowchart TD
         jraw --> jinfer["Infer purpose<br/>RSA/EC keys: follow the key variable to initSign, init, doPhase,<br/>else a low-confidence guess from the file"]
     end
 
-    infer --> assess["Assess<br/>knowledge base: quantum risk, urgency,<br/>alternatives by purpose"]
+    infer --> assess["Assess<br/>knowledge base: threat, NIST status,<br/>urgency, alternatives by purpose"]
       pyfindings --> assess
     jinfer --> assess
     assess --> filter["Filters<br/>--min-confidence, --hide-safe"]
-    filter --> report["Report, most urgent first<br/>text, JSON or Markdown"]
+    filter --> report["Report, most urgent first<br/>text, JSON, Markdown, SARIF or CBOM"]
     pending --> report
 
     corpus[("Annotated corpora<br/>eval/corpus/node, python and java")] -.->|"cargo run --bin eval"| metrics["Precision, recall, F1<br/>vs keyword and lexical baselines"]
@@ -122,7 +124,7 @@ cargo run --bin agentq -- tests/fixtures/java_crypto --tui --lang pt-BR   # try 
 
 The interactive interface (`--tui`, built with [ratatui](https://ratatui.rs)) has two pages, switched with `1`, `2` or `Tab`:
 
-- **Overview**: files scanned, how many uses are quantum-vulnerable, weakened or already safe, a chart by urgency, the most used algorithms, the files to review first and the language share. Click an urgency to jump to its first finding.
+- **Overview**: files scanned, how many uses are not allowed, phasing out or acceptable to NIST, a chart by urgency, the most used algorithms, the files to review first and the language share. Click an urgency to jump to its first finding. The NIST status is not the quantum risk: RSA and the NIST curves are still acceptable today, so they count as acceptable even when their urgency is high.
 - **Findings**: the list on the left, most urgent first, and the selected one on the right: what the code does, why it is a risk, and what to replace it with.
 
 Run `cargo run --bin agentq -- --tui` **without a path** to pick the project in a folder browser (folders with a `package.json` or a `.git` are marked); press `b` at any time to choose another one.
@@ -135,7 +137,7 @@ Example, scanning a test fixture:
 
 ```text
 agentq report for tests/fixtures/node_crypto
-knowledge base: 2026-11
+knowledge base: 2026-12
 
 Files
 JS/TS    100.0%  tests/fixtures/node_crypto/server.js
@@ -144,9 +146,9 @@ JS/TS    100.0%  tests/fixtures/node_crypto/session.ts
 2 file(s) detected in tests/fixtures/node_crypto
 
 Summary
-  4 cryptographic use(s) found
-     3 broken
-     1 weakened
+  5 cryptographic use(s) found
+     4 acceptable
+     1 deprecated
      3 need urgent attention
 
 Findings (most urgent first)
@@ -154,8 +156,12 @@ Findings (most urgent first)
 [HIGH] RSA (encryption) 2048-bit tests/fixtures/node_crypto/server.js:3:35  (confidence: High, purpose inferred: Medium)
     crypto.generateKeyPairSync('rsa', {
     Why: Security rests on integer factoring, which Shor's algorithm solves in polynomial time on a large enough quantum computer. Larger keys do not help. Traffic or data protected this way can be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later).
-    Replace with: ML-KEM (CRYSTALS-Kyber)
-    Implementations: @noble/post-quantum (JavaScript), liboqs and liboqs-python, OpenSSL 3.5 or later, Bouncy Castle 1.79 or later (Java), crypto/mlkem (Go 1.24 or later)
+    Replace with (encryption, inferred): ML-KEM (CRYSTALS-Kyber) with a symmetric cipher
+    If used for key exchange: ML-KEM (CRYSTALS-Kyber)
+    If used for signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)
+    Note: Use a hybrid scheme that combines the classical algorithm with ML-KEM, so security holds if either one is broken.
+    Note: RSA-2048 signatures are 256 bytes; ML-DSA-65 signatures are 3309 bytes and public keys 1952 bytes. Key transport and RSA encryption are replaced by ML-KEM (a KEM, used together with a symmetric cipher for the data); signatures by ML-DSA or SLH-DSA. For firmware and software signing, the stateful LMS and XMSS schemes (SP 800-208) are also approved, but need strict state management.
+    Note: The purpose of this key is not certain; confirm how it is used before choosing the replacement.
 ```
 
 The analysis runs in the background, so a big folder never freezes the screen: a spinner is shown while it runs, `Esc` cancels, and `r` scans again while the current results stay visible. `Ctrl-C` quits from anywhere.
@@ -167,9 +173,9 @@ The interface is structured like a [Bubble Tea](https://github.com/charmbracelet
 Two more formats are meant for pipelines and audits:
 
 - `--format sarif` writes [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html), which GitHub code scanning and most CI tools read. Only uses that need action are reported (urgency low or higher, level `note`, `warning` or `error`); safe uses are left out, and cryptography whose algorithm cannot be identified (a JWT library, for instance) is a `note` to review. Paths are relative to the analyzed folder, each rule carries a `security-severity`, and each result has a fingerprint that does not change when the code moves up or down.
-- `--format cbom` writes a [CycloneDX 1.6](https://cyclonedx.org/capabilities/cbom/) cryptographic bill of materials: one `cryptographic-asset` per algorithm and key size in use, with the primitive, the classical and NIST quantum security levels when they are known, and every place it was found as evidence. It is an inventory, so post-quantum and safe uses are listed too.
+- `--format cbom` writes a [CycloneDX 1.6](https://cyclonedx.org/capabilities/cbom/) cryptographic bill of materials: one `cryptographic-asset` per algorithm, key size and purpose in use, with the primitive, the classical and NIST quantum security levels when they are known, and every place it was found as evidence. It is an inventory, so post-quantum and safe uses are listed too. Uses listed for manual review are not in it.
 
-`--fail-on high|medium|low` makes `agentq` exit with status 3 when a use at least that urgent is found, after `--min-confidence` and `--hide-safe` have filtered the list; the report is still written.
+`--fail-on high|medium|low` makes `agentq` exit with status 3 when a use at least that urgent is found, after `--min-confidence` and `--hide-safe` have filtered the list; the report is still written. Uses listed for manual review and files that were not analyzed do not count, so status 0 does not prove that a project is clean.
 
 ```yaml
 # .github/workflows/pqc.yml (excerpt)
@@ -239,13 +245,15 @@ The Java analyzer locates 47 uses with the correct purpose in all 47 cases, incl
 
 ### Known limitations
 
-- Name resolution is file-local; algorithms chosen at runtime (configuration, values passed through functions) are not reported. JS/TS scoping only considers function parameters; Java also considers lexical blocks, local declarations, fields, and type declarations.
+- Name resolution is file-local; algorithms chosen at runtime (configuration, values passed through functions) are not reported. JS/TS scoping only considers function parameters; Java also considers lexical blocks, local declarations, fields, and type declarations. In JS/TS and Python, a constant declared twice in one file, for example in two functions, keeps its first value everywhere, and so does a Python string that is reassigned. The wrong algorithm is then reported, with high confidence.
 - JS/TS calls on values returned by other calls (`key.sign(...)` on a generated key) are not tracked. Java follows selected factory, initialization, and key-generation relationships, rather than arbitrary method calls.
 - Purpose inference follows the key by variable name within one file, including the parameters of a Node callback and of a promise's `.then`; in Python it follows direct assignments, tuple unpacking and `public_key()` aliases; in Java it follows local declarations and fields from the generator to the operation. It does not follow it through other function parameters, object fields, arbitrary transformations or other files. Unrelated keys in one file can influence each other.
 - TLS options are read only when they are literal strings; protocol versions (`minVersion`, `secureProtocol`) and certificates are not examined. Dependency manifests are read for npm projects only.
 - Java size inference requires consistent initialization in the factory's straight-line block. Conditional, conflicting, or unknown initialization leaves the size unresolved. Generic AES with unresolved key size is omitted because the knowledge base assesses specific AES variants.
-- Java analysis does not resolve other source files, inherited members, reflection, text blocks, Unicode escape preprocessing, or direct third-party cryptographic APIs. Algorithms absent from the knowledge base, such as DES, Ed448, and truncated SHA-512, are omitted.
-- JavaScript, TypeScript, Python, and Java are analyzed; Go is not.
+- Java analysis does not resolve other source files, inherited members, reflection, text blocks, Unicode escape preprocessing, or direct third-party cryptographic APIs. Its rules do not recognize every algorithm of the knowledge base: DES, RC4, Blowfish, Ed448, X448, SHA-224 and SHA-512/224, for example, are omitted without a warning. The generic names `EdDSA` and `XDH` are recognized only in a `KeyPairGenerator` initialized with an explicit curve.
+- Python has the same gap for DES, RC4, Blowfish, Ed448 and X448, and `crypto-js` for DES and RC4.
+- The list for manual review is in the text, JSON, Markdown and SARIF reports. The terminal and desktop interfaces do not show it, so a project with nothing else looks as if it had no cryptography.
+- JavaScript, TypeScript, Python, and Java are analyzed; Go is not. A Go project, or a source file that is not valid UTF-8, gives no findings and no warning in the command-line reports and the terminal interface. Only the desktop app labels Go as not analyzed.
 
 ## Next steps
 

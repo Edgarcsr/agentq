@@ -396,8 +396,8 @@ texts! {
     help_quit: "back to the menu", "voltar ao menu";
     legend_high: "  HIGH  disallowed, not approved, or late by Mosca's inequality",
         "  ALTA  proibido, não aprovado, ou atrasado pela desigualdade de Mosca";
-    legend_medium: "  MED   legacy use, or close to the NIST deprecation date",
-        "  MÉDIA uso legado, ou perto da data de depreciação do NIST";
+    legend_medium: "  MED   legacy use, or almost late by Mosca's inequality",
+        "  MÉDIA uso legado, ou quase atrasado pela desigualdade de Mosca";
     legend_low: "  LOW   deprecated, or with a NIST deprecation date", "  BAIXA depreciado, ou com data de depreciação do NIST";
     legend_none: "  OK    acceptable to NIST, nothing scheduled", "  OK    aceitável pelo NIST, nada agendado";
 

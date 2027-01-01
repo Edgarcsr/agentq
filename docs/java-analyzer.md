@@ -7,7 +7,7 @@ O projeto já tinha o scanner de arquivos, o parser `tree-sitter-java`, a interf
 ## Como o fluxo funciona
 
 1. `crates/engine/src/detect.rs` encontra arquivos `.java`, respeitando as exclusões e o `.gitignore` já usados pelo projeto.
-2. A CLI e a interface interativa chamam `analyze_directory(root, lang)`, em `crates/engine/src/analysis.rs`. Essa função compartilha a descoberta dos arquivos, a detecção e a avaliação. Dentro dela, `analyze_files` seleciona `JavaAnalyzer` para arquivos da linguagem Java.
+2. A interface interativa chama `analyze_directory(root, lang)`, em `crates/engine/src/analysis.rs`, e a CLI chama `analyze_directory_using`, a mesma função com a opção de incluir testes e os anos de Mosca configurados. As duas compartilham a descoberta dos arquivos, a detecção e a avaliação. Dentro delas, `analyze_files` seleciona `JavaAnalyzer` para arquivos da linguagem Java.
 3. `crates/engine/src/parse.rs` transforma o código em uma árvore sintática com a gramática Java existente.
 4. O novo módulo identifica chamadas a APIs criptográficas conhecidas e produz registros `Finding` com arquivo, linha, coluna, trecho, biblioteca, algoritmo, finalidade, tamanho de chave e confiança.
 5. `crates/engine/src/modules/java/keys.rs` segue cada chave pelas variáveis até a operação que a recebe (`initSign`, `initVerify`, `init`, `doPhase`), e `crates/engine/src/purpose.rs` usa essa ligação para resolver finalidades desconhecidas. Sem ligação, usa outras operações do mesmo arquivo como palpite fraco.
@@ -18,9 +18,9 @@ A avaliação de risco e as recomendações continuam centralizadas na base de c
 
 ## Integração com a interface e os idiomas
 
-O caminho da CLI é `main → analyze_directory → analyze_files → JavaAnalyzer.analyze`. Na interface interativa, `Tui` emite um `Cmd::Scan`; o runtime executa `analyze_directory` em uma thread e devolve um `Msg::Scanned`. O registro de `Language::Java` no seletor de analisadores atende aos dois caminhos.
+O caminho da CLI é `main → analyze_directory_using → analyze_files → JavaAnalyzer.analyze`. Na interface interativa, `Tui` emite um `Cmd::Scan`; o runtime executa `analyze_directory` em uma thread e devolve um `Msg::Scanned`. O registro de `Language::Java` no seletor de analisadores atende aos dois caminhos.
 
-O módulo Java produz os mesmos `Finding` das outras linguagens, sem depender do idioma. A avaliação e a apresentação existentes aplicam inglês ou português conforme `--lang` ou o ambiente. O JSON mantém seus nomes de campos, algoritmos e valores internos; traduz apenas os textos previstos pela implementação compartilhada. As descrições dos algoritmos na base continuam em inglês, como no restante do projeto.
+O módulo Java produz os mesmos `Finding` das outras linguagens, sem depender do idioma. A avaliação e a apresentação existentes aplicam inglês ou português conforme `--lang` ou o ambiente. O JSON mantém seus nomes de campos, algoritmos e valores internos; traduz apenas os textos previstos pela implementação compartilhada. As descrições dos algoritmos na base existem nos dois idiomas.
 
 A mudança de idioma com `L`, os filtros e a nova varredura com `r` também funcionam com os resultados Java. O teste de integração da TUI executa uma varredura real em segundo plano, troca o idioma durante a espera e verifica a apresentação, os filtros e a nova análise.
 
@@ -59,7 +59,7 @@ Os nomes e as transformações seguem a documentação oficial de [nomes de algo
 | `KEM.getInstance` | ML-KEM. |
 | `new SecretKeySpec(...)` | Chaves simétricas reconhecidas; para AES, lê o comprimento explícito em bytes e o converte para bits. |
 
-As variantes genéricas `XDH` e `EdDSA` em `KeyPairGenerator` só são mapeadas para X25519 e Ed25519 quando seus parâmetros identificam explicitamente essas curvas. Os números de conjuntos de parâmetros pós-quânticos, como `768` em `ML-KEM-768`, não são apresentados como tamanhos de chave em bits.
+As variantes genéricas `XDH` e `EdDSA` em `KeyPairGenerator` só são mapeadas para X25519 e Ed25519 quando seus parâmetros identificam explicitamente essas curvas. Em `Signature`, `KeyAgreement` e `KeyFactory`, esses nomes genéricos são omitidos sem aviso. Os números de conjuntos de parâmetros pós-quânticos, como `768` em `ML-KEM-768`, não são apresentados como tamanhos de chave em bits.
 
 Chamadas com um provider explícito, como `Signature.getInstance("SHA256withRSA", "BC")`, passam pelas mesmas regras JCA/JCE. Isso não instala, carrega ou valida o provider e não acrescenta análise das APIs diretas do Bouncy Castle.
 
@@ -138,6 +138,6 @@ Os dois usos não encontrados estão em `Limitations.java`: um algoritmo vem do 
 
 A análise permanece local ao arquivo. Não acompanha dependências entre arquivos, herança, reflexão, fluxos arbitrários entre métodos, APIs diretas de terceiros nem configuração em tempo de execução. Imports com `*` não têm resolução completa de classpath. Strings em text blocks e o pré-processamento Unicode da linguagem não são avaliados. Apenas locais sem reatribuição e campos `final` inicializados podem fornecer valores estáticos.
 
-A leitura de tamanhos em inicializações exige evidência consistente no mesmo bloco da criação da instância. O acompanhamento de chaves segue apenas declarações locais e campos, dentro do arquivo: uma chave recebida por parâmetro, devolvida por outro método ou guardada em uma coleção cai no palpite por arquivo, de confiança `low`. O suporte é limitado aos algoritmos presentes na base; DES simples, Ed448, X448, SHA-224 e SHA-512 truncado, por exemplo, não recebem avaliação.
+A leitura de tamanhos em inicializações exige evidência consistente no mesmo bloco da criação da instância. O acompanhamento de chaves segue apenas declarações locais e campos, dentro do arquivo: uma chave recebida por parâmetro, devolvida por outro método ou guardada em uma coleção cai no palpite por arquivo, de confiança `low`. As regras Java não reconhecem todos os algoritmos da base: DES simples, RC4, Blowfish, Ed448, X448, SHA-224 e SHA-512/224, por exemplo, têm entrada na base, mas as chamadas Java que os usam são omitidas sem aviso, e não vão para a lista de revisão manual.
 
 Ausência de achados não comprova ausência de criptografia vulnerável. Um achado com urgência `none` reflete só a classificação do algoritmo na base existente, sem validar modos de operação, nonces, gestão de chaves ou a segurança completa da aplicação.
