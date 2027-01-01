@@ -136,7 +136,7 @@ fn render_urgency(frame: &mut Frame, area: Rect, app: &mut App) {
     let inner = block.inner(area);
     let counts = app.urgency_counts();
     let total: usize = counts.iter().map(|(_, count)| *count).sum();
-    let width = usize::from(inner.width).saturating_sub(BADGE_WIDTH + 8);
+    let width = usize::from(inner.width).saturating_sub(BADGE_WIDTH + 9);
     for (row, (urgency, _)) in (0u16..).zip(counts.iter()) {
         if row < inner.height {
             app.areas
