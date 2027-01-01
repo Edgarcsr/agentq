@@ -41,6 +41,10 @@ pub struct Algorithm {
     /// What the algorithm can be used for. The purpose of a key is inferred
     /// only among these.
     pub purposes: Vec<Purpose>,
+    /// Purposes it covers only together with a symmetric cipher, as a key
+    /// encapsulation mechanism does for encryption.
+    #[serde(default)]
+    pub with_cipher: Vec<Purpose>,
     /// For an entry that is a kind of key and not an algorithm (`ec`): ids of
     /// the algorithms that use it.
     #[serde(default)]
@@ -92,6 +96,12 @@ impl Algorithm {
             _ => &self.notes,
         }
     }
+
+    /// Whether this algorithm can be used for `purpose`, by itself or together
+    /// with a symmetric cipher.
+    pub fn covers(&self, purpose: Purpose) -> bool {
+        self.purposes.contains(&purpose) || self.with_cipher.contains(&purpose)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,7 +137,8 @@ impl KnowledgeBase {
     }
 
     /// Checks that ids are unique, that every alternative points to an existing
-    /// entry, and that a key has every purpose of the algorithms that use it.
+    /// entry, that the alternatives of an entry cover all its purposes, and
+    /// that a key has every purpose of the algorithms that use it.
     pub fn validate(&self) -> Result<(), String> {
         let mut seen = HashSet::new();
         for algorithm in &self.algorithms {
@@ -136,6 +147,13 @@ impl KnowledgeBase {
             }
         }
         for algorithm in &self.algorithms {
+            let repeated = |purpose: &&Purpose| algorithm.purposes.contains(purpose);
+            if let Some(purpose) = algorithm.with_cipher.iter().find(repeated) {
+                return Err(format!(
+                    "`{}` lists {purpose:?} both in `purposes` and in `with_cipher`",
+                    algorithm.id
+                ));
+            }
             for alternative in &algorithm.pqc_alternatives {
                 if !seen.contains(alternative.as_str()) {
                     return Err(format!(
@@ -143,6 +161,38 @@ impl KnowledgeBase {
                         algorithm.id, alternative
                     ));
                 }
+            }
+            let alternatives: Vec<_> = algorithm
+                .pqc_alternatives
+                .iter()
+                .filter_map(|id| self.get(id))
+                .collect();
+            let uncovered = |purpose: &&Purpose| {
+                !alternatives
+                    .iter()
+                    .any(|alternative| alternative.covers(**purpose))
+            };
+            // The reports list the alternatives by purpose, so one without any
+            // would never be shown.
+            let useless = |alternative: &&&Algorithm| {
+                !algorithm
+                    .purposes
+                    .iter()
+                    .any(|purpose| alternative.covers(*purpose))
+            };
+            if let Some(alternative) = alternatives.iter().find(useless) {
+                return Err(format!(
+                    "`{}` covers no purpose of `{}`",
+                    alternative.id, algorithm.id
+                ));
+            }
+            if !alternatives.is_empty()
+                && let Some(purpose) = algorithm.purposes.iter().find(uncovered)
+            {
+                return Err(format!(
+                    "no alternative of `{}` covers the purpose {purpose:?}",
+                    algorithm.id
+                ));
             }
             for id in &algorithm.key_for {
                 let Some(user) = self.get(id) else {
@@ -263,6 +313,70 @@ references = []
                 .validate()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_kem_covers_encryption_only_with_a_symmetric_cipher() {
+        let kb = KnowledgeBase::embedded();
+        let get = |id| kb.get(id).unwrap();
+        assert_eq!(get("ml-kem").purposes, [Purpose::KeyExchange]);
+        assert_eq!(get("ml-kem").with_cipher, [Purpose::Encryption]);
+        assert!(get("ml-kem").covers(Purpose::KeyExchange));
+        assert!(get("ml-kem").covers(Purpose::Encryption));
+        assert!(!get("ml-kem").covers(Purpose::Signature));
+        assert!(!get("ml-dsa").covers(Purpose::Encryption));
+    }
+
+    #[test]
+    fn validation_matches_purposes_and_alternatives() {
+        let entry = |id: &str, family: &str, purposes: &str, alternatives: &str| {
+            format!(
+                r#"[[algorithm]]
+id = "{id}"
+name = "x"
+family = "{family}"
+attack = "none"
+nist_status = "acceptable"
+purposes = [{purposes}]
+pqc_alternatives = [{alternatives}]
+rationale = ""
+notes = ""
+references = []
+"#
+            )
+        };
+        let kem = entry("kem", "pqc", "\"key_exchange\"", "");
+        let kem_alone = format!(
+            "version = \"t\"\n{kem}{}",
+            entry("old", "public_key", "\"encryption\"", "\"kem\"")
+        );
+        let error = KnowledgeBase::parse(&kem_alone).unwrap().validate();
+        assert_eq!(error.unwrap_err(), "`kem` covers no purpose of `old`");
+        let kem = format!("{kem}with_cipher = [\"encryption\"]\n");
+        let repeated = format!("version = \"t\"\n{kem}").replace("key_exchange", "encryption");
+        let error = KnowledgeBase::parse(&repeated).unwrap().validate();
+        assert!(error.unwrap_err().contains("both in"));
+        let signer = entry("signer", "pqc", "\"signature\"", "");
+        let hash = entry("digest", "hash", "\"hash\"", "");
+        let validate = |alternatives: &str| {
+            let old = entry(
+                "old",
+                "public_key",
+                "\"encryption\", \"signature\"",
+                alternatives,
+            );
+            KnowledgeBase::parse(&format!("version = \"t\"\n{kem}{signer}{hash}{old}"))
+                .unwrap()
+                .validate()
+        };
+        assert!(validate("\"kem\", \"signer\"").is_ok());
+        assert!(validate("\"signer\"").unwrap_err().contains("Encryption"));
+        assert!(validate("\"kem\"").unwrap_err().contains("Signature"));
+        // And an alternative has to be for something.
+        let error = validate("\"kem\", \"signer\", \"digest\"").unwrap_err();
+        assert_eq!(error, "`digest` covers no purpose of `old`");
+        // An entry that needs no replacement lists none.
+        assert!(validate("").is_ok());
     }
 
     #[test]

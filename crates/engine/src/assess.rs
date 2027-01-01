@@ -3,7 +3,7 @@
 
 use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::i18n::Lang;
-use crate::knowledge::{Attack, KnowledgeBase};
+use crate::knowledge::{Algorithm, Attack, KnowledgeBase};
 use crate::mosca::Mosca;
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,63 @@ pub struct Recommendation {
     pub id: String,
     pub name: String,
     pub implementations: Vec<String>,
+    /// The purposes of the algorithm found that this one can take over. Empty
+    /// in scans saved before this was recorded.
+    #[serde(default)]
+    pub purposes: Vec<Purpose>,
+    /// Those of `purposes` that it only takes over together with a symmetric
+    /// cipher.
+    #[serde(default)]
+    pub with_cipher: Vec<Purpose>,
+}
+
+/// Recommendations to show together, because they are for the same purpose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replacements<'a> {
+    pub purpose: Purpose,
+    /// Whether `purpose` is the one of the finding, and not another that the
+    /// algorithm found can have.
+    pub fits: bool,
+    pub options: Vec<&'a Recommendation>,
+}
+
+/// Matches every purpose with the `recommendations` that serve it: first
+/// `purpose`, then each of the others. One that serves several purposes is
+/// listed under each.
+pub fn group_by_purpose(
+    recommendations: &[Recommendation],
+    purpose: Purpose,
+) -> Vec<Replacements<'_>> {
+    if recommendations.is_empty() {
+        return vec![];
+    }
+    // With nothing to choose between, the purpose does not matter.
+    let first = &recommendations[0].purposes;
+    if recommendations.iter().all(|r| r.purposes == *first) {
+        return vec![Replacements {
+            purpose,
+            fits: true,
+            options: recommendations.iter().collect(),
+        }];
+    }
+    let mut purposes: Vec<Purpose> = Vec::new();
+    for served in recommendations.iter().flat_map(|r| &r.purposes) {
+        if !purposes.contains(served) {
+            purposes.push(*served);
+        }
+    }
+    purposes.sort_by_key(|served| *served != purpose);
+    purposes
+        .into_iter()
+        .map(|served| Replacements {
+            purpose: served,
+            fits: served == purpose,
+            options: recommendations
+                .iter()
+                .filter(|r| r.purposes.contains(&served))
+                .collect(),
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +100,13 @@ pub struct Assessment {
     pub recommendations: Vec<Recommendation>,
     /// Practical guidance for the migration.
     pub advice: Vec<String>,
+}
+
+impl Assessment {
+    /// The recommendations for each purpose, the one of the finding first.
+    pub fn replacements(&self) -> Vec<Replacements<'_>> {
+        group_by_purpose(&self.recommendations, self.finding.purpose)
+    }
 }
 
 /// Assesses `finding` against `knowledge`, writing the advice in `lang`, with
@@ -89,8 +153,7 @@ pub fn assess_with(
         explanation.push_str(context);
     }
 
-    let recommendations =
-        recommendations(finding, algorithm.pqc_alternatives.as_slice(), knowledge);
+    let recommendations = recommendations(finding, algorithm, knowledge);
 
     let mut advice = Vec::new();
     if urgency != Urgency::None {
@@ -108,6 +171,11 @@ pub fn assess_with(
     }
     if finding.purpose == Purpose::Unknown && algorithm.attack == Attack::Shor {
         advice.push(lang.t().advice_unknown_purpose.to_string());
+    } else if recommendations
+        .iter()
+        .any(|option| !option.purposes.contains(&finding.purpose))
+    {
+        advice.push(lang.t().advice_uncertain_purpose.to_string());
     }
 
     Some(Assessment {
@@ -127,9 +195,8 @@ pub fn assess_with(
 /// confidence may make a finding less urgent than an unknown purpose would; a
 /// less certain one can only make it more urgent.
 fn weighed_purpose(finding: &Finding, mosca: &Mosca) -> Purpose {
-    let certain = finding.purpose_confidence == Some(Confidence::High);
     let lowers = mosca.shelf_life(finding.purpose) < mosca.shelf_life(Purpose::Unknown);
-    if lowers && !certain {
+    if lowers && !finding.purpose_is_certain() {
         Purpose::Unknown
     } else {
         finding.purpose
@@ -201,33 +268,44 @@ fn purpose_context(
     }
 }
 
-/// Alternatives that fit the purpose of the finding. When the purpose is
-/// unknown, or no alternative fits it, all alternatives are listed.
+/// What can replace the algorithm of the finding. Only a purpose that the code
+/// states leaves out the alternatives that do not fit it: an inferred one may
+/// be wrong, so it only puts the ones that fit first.
 fn recommendations(
     finding: &Finding,
-    alternatives: &[String],
+    algorithm: &Algorithm,
     knowledge: &KnowledgeBase,
 ) -> Vec<Recommendation> {
-    let all: Vec<_> = alternatives
+    let (mut fitting, others): (Vec<_>, Vec<_>) = alternatives(algorithm, knowledge)
+        .into_iter()
+        .partition(|option| option.purposes.contains(&finding.purpose));
+    if fitting.is_empty() || !finding.purpose_is_certain() {
+        fitting.extend(others);
+    }
+    fitting
+}
+
+/// Every alternative to `algorithm`, whatever it is used for.
+pub(crate) fn alternatives(
+    algorithm: &Algorithm,
+    knowledge: &KnowledgeBase,
+) -> Vec<Recommendation> {
+    algorithm
+        .pqc_alternatives
         .iter()
         .filter_map(|id| knowledge.get(id))
-        .collect();
-    let fitting: Vec<_> = all
-        .iter()
-        .copied()
-        .filter(|alt| alt.purposes.contains(&finding.purpose))
-        .collect();
-    let chosen = if finding.purpose == Purpose::Unknown || fitting.is_empty() {
-        all
-    } else {
-        fitting
-    };
-    chosen
-        .into_iter()
-        .map(|alt| Recommendation {
-            id: alt.id.clone(),
-            name: alt.name.clone(),
-            implementations: alt.implementations.clone(),
+        .map(|alternative| {
+            let mut purposes = algorithm.purposes.clone();
+            purposes.retain(|purpose| alternative.covers(*purpose));
+            let mut with_cipher = alternative.with_cipher.clone();
+            with_cipher.retain(|purpose| purposes.contains(purpose));
+            Recommendation {
+                id: alternative.id.clone(),
+                name: alternative.name.clone(),
+                implementations: alternative.implementations.clone(),
+                purposes,
+                with_cipher,
+            }
         })
         .collect()
 }
@@ -346,16 +424,35 @@ mod tests {
 
     #[test]
     fn rsa_recommendation_depends_on_purpose() {
-        // ML-KEM is listed for key exchange only, so encryption gets every alternative.
-        assert_eq!(
-            ids(&assess_one("rsa", Purpose::Encryption)),
-            ["ml-kem", "ml-dsa", "slh-dsa"]
-        );
+        // ML-KEM is a KEM: with a symmetric cipher, it replaces RSA encryption.
+        assert_eq!(ids(&assess_one("rsa", Purpose::Encryption)), ["ml-kem"]);
         assert_eq!(ids(&assess_one("rsa", Purpose::KeyExchange)), ["ml-kem"]);
         assert_eq!(
             ids(&assess_one("rsa", Purpose::Signature)),
             ["ml-dsa", "slh-dsa"]
         );
+    }
+
+    #[test]
+    fn only_encryption_needs_a_cipher_next_to_ml_kem() {
+        let with_cipher = |algorithm: &str| {
+            let a = assess_one(algorithm, Purpose::Unknown);
+            a.recommendations
+                .into_iter()
+                .map(|option| (option.id, option.with_cipher))
+                .collect::<Vec<_>>()
+        };
+        let row = |id: &str, purposes: &[Purpose]| (id.to_string(), purposes.to_vec());
+        assert_eq!(
+            with_cipher("rsa"),
+            [
+                row("ml-kem", &[Purpose::Encryption]),
+                row("ml-dsa", &[]),
+                row("slh-dsa", &[]),
+            ]
+        );
+        // An ECDH key is never used to encrypt, so the cipher does not come up.
+        assert_eq!(with_cipher("ecdh"), [row("ml-kem", &[])]);
     }
 
     #[test]
@@ -369,6 +466,109 @@ mod tests {
             ids(&assess_one("ec", Purpose::Unknown)),
             ["ml-kem", "ml-dsa", "slh-dsa"]
         );
+    }
+
+    /// The replacements as `(purpose, ids)`, with no purpose for the ones that
+    /// fit the finding.
+    fn groups(assessment: &Assessment) -> Vec<(Option<Purpose>, Vec<&str>)> {
+        assessment
+            .replacements()
+            .into_iter()
+            .map(|group| {
+                let ids = group.options.iter().map(|r| r.id.as_str()).collect();
+                ((!group.fits).then_some(group.purpose), ids)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_a_stated_purpose_leaves_alternatives_out() {
+        use Purpose::{Encryption, KeyExchange, Signature};
+        const KEM: &[&str] = &["ml-kem"];
+        const SIGN: &[&str] = &["ml-dsa", "slh-dsa"];
+        let serving = |purpose| if purpose == Signature { SIGN } else { KEM };
+        for (algorithm, purpose, other_purposes) in [
+            ("rsa", Signature, vec![KeyExchange, Encryption]),
+            ("rsa", Encryption, vec![KeyExchange, Signature]),
+            ("ec", Signature, vec![KeyExchange]),
+            ("ec", KeyExchange, vec![Signature]),
+        ] {
+            let fitting = serving(purpose);
+            let others = if fitting == SIGN { KEM } else { SIGN };
+            let mut finding = finding(algorithm, purpose);
+            let kb = KnowledgeBase::embedded();
+            let stated = assess(&finding, kb, Lang::En).unwrap();
+            assert_eq!(groups(&stated), [(None, fitting.to_vec())]);
+            assert!(
+                !stated
+                    .advice
+                    .iter()
+                    .any(|text| text.contains("not certain"))
+            );
+
+            // `None` is a purpose saved before its confidence was recorded.
+            for confidence in [Some(Confidence::Medium), Some(Confidence::Low), None] {
+                finding.purpose_confidence = confidence;
+                let a = assess(&finding, kb, Lang::En).unwrap();
+                let mut expected = vec![(None, fitting.to_vec())];
+                // Each of the other purposes gets what serves that purpose.
+                for other in &other_purposes {
+                    expected.push((Some(*other), serving(*other).to_vec()));
+                }
+                assert_eq!(
+                    groups(&a),
+                    expected,
+                    "{algorithm} {purpose:?} {confidence:?}"
+                );
+                assert_eq!(ids(&a), [fitting, others].concat());
+                assert!(a.advice.iter().any(|text| text.contains("not certain")));
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_purpose_matches_each_purpose_with_its_alternatives() {
+        use Purpose::{Encryption, KeyExchange, Signature};
+        assert_eq!(
+            groups(&assess_one("rsa", Purpose::Unknown)),
+            [
+                (Some(KeyExchange), vec!["ml-kem"]),
+                (Some(Encryption), vec!["ml-kem"]),
+                (Some(Signature), vec!["ml-dsa", "slh-dsa"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn alternatives_for_the_same_purposes_are_not_told_apart() {
+        // The purpose does not change what replaces MD5 or ECDSA.
+        let mut ecdsa = finding("ecdsa", Purpose::Signature);
+        ecdsa.purpose_confidence = Some(Confidence::Medium);
+        let ecdsa = assess(&ecdsa, KnowledgeBase::embedded(), Lang::En).unwrap();
+        assert_eq!(groups(&ecdsa), [(None, vec!["ml-dsa", "slh-dsa"])]);
+        assert!(!ecdsa.advice.iter().any(|text| text.contains("not certain")));
+        assert_eq!(
+            groups(&assess_one("md5", Purpose::Unknown)),
+            [(None, vec!["sha2-256", "sha3"])]
+        );
+        assert!(groups(&assess_one("aes-256", Purpose::Encryption)).is_empty());
+    }
+
+    #[test]
+    fn a_scan_saved_without_the_purposes_of_the_alternatives_still_loads() {
+        let mut json = serde_json::to_value(assess_one("rsa", Purpose::Unknown)).unwrap();
+        assert_eq!(
+            json["recommendations"][0]["purposes"],
+            serde_json::json!(["key_exchange", "encryption"])
+        );
+        for option in json["recommendations"].as_array_mut().unwrap() {
+            let option = option.as_object_mut().unwrap();
+            option.remove("purposes");
+            option.remove("with_cipher");
+        }
+        let old: Assessment = serde_json::from_value(json).unwrap();
+        // Shown as one plain list, as it was then.
+        assert_eq!(groups(&old), [(None, vec!["ml-kem", "ml-dsa", "slh-dsa"])]);
     }
 
     #[test]

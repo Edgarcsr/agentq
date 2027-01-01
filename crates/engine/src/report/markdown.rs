@@ -1,9 +1,25 @@
-use super::{Report, implementations, key_size_label, recommendation_names};
+use super::{Report, implementations, key_size_label, names};
+use crate::assess::Assessment;
+use crate::i18n::Lang;
 use std::fmt::Write;
 
 /// Escapes text for use inside a table cell.
 fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace('`', "'")
+}
+
+/// The alternatives in one line, with the purposes when they matter:
+/// "signature: ML-DSA; key exchange: ML-KEM".
+fn replacements_cell(assessment: &Assessment, lang: Lang) -> String {
+    let groups = assessment.replacements();
+    if let [only] = groups.as_slice() {
+        return names(only, lang);
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|group| format!("{}: {}", lang.purpose(group.purpose), names(group, lang)))
+        .collect();
+    parts.join("; ")
 }
 
 pub fn render(report: &Report) -> String {
@@ -86,7 +102,7 @@ pub fn render(report: &Report) -> String {
             key_size_label(finding.key_size),
             finding.file.display(),
             finding.line,
-            cell(&recommendation_names(assessment).join(", "))
+            cell(&replacements_cell(assessment, lang))
         )
         .unwrap();
     }
@@ -120,19 +136,20 @@ pub fn render(report: &Report) -> String {
         )
         .unwrap();
         writeln!(out, "- **{}:** {}", t.why, assessment.explanation).unwrap();
-        let names = recommendation_names(assessment);
-        if !names.is_empty() {
-            writeln!(out, "- **{}:** {}", t.replace_with, names.join(", ")).unwrap();
-            let implementations = implementations(assessment);
-            if !implementations.is_empty() {
-                writeln!(
-                    out,
-                    "- **{}:** {}",
-                    t.implementations,
-                    implementations.join(", ")
-                )
-                .unwrap();
-            }
+        let groups = assessment.replacements();
+        let labels = lang.replace_with(&groups, Some(finding));
+        for (label, group) in labels.iter().zip(&groups) {
+            writeln!(out, "- **{label}:** {}", names(group, lang)).unwrap();
+        }
+        let implementations = implementations(&assessment.recommendations);
+        if !implementations.is_empty() {
+            writeln!(
+                out,
+                "- **{}:** {}",
+                t.implementations,
+                implementations.join(", ")
+            )
+            .unwrap();
         }
         for advice in &assessment.advice {
             writeln!(out, "- **{}:** {advice}", t.note).unwrap();
@@ -146,6 +163,7 @@ pub fn render(report: &Report) -> String {
 mod tests {
     use super::super::fixtures;
     use super::*;
+    use crate::finding::{Confidence, Purpose};
 
     #[test]
     fn markdown_report_has_summary_table_and_details() {
@@ -179,6 +197,22 @@ mod tests {
             md.contains("- **Purpose:** key exchange (high confidence)\n"),
             "{md}"
         );
+    }
+
+    #[test]
+    fn alternatives_for_other_purposes_say_so_in_the_table_and_the_details() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        let inferred = Some(Confidence::Medium);
+        report.assessments = vec![fixtures::rsa_key(Purpose::Signature, inferred, Lang::En)];
+        let md = render(&report);
+        for expected in [
+            "| signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+); key exchange: ML-KEM (CRYSTALS-Kyber); encryption: ML-KEM (CRYSTALS-Kyber) with a symmetric cipher |",
+            "- **Replace with (signature, inferred):** ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)\n",
+            "- **If used for key exchange:** ML-KEM (CRYSTALS-Kyber)\n- **If used for encryption:** ML-KEM (CRYSTALS-Kyber) with a symmetric cipher\n",
+        ] {
+            assert!(md.contains(expected), "missing `{expected}` in:\n{md}");
+        }
     }
 
     #[test]

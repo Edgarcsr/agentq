@@ -22,7 +22,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Anchor, Animation, AnimationExt, AnyElement, App, AppContext, Context, Hsla,
-    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render,
+    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, ease_in_out, hsla, img,
     prelude::FluentBuilder as _, px, radians, relative,
 };
@@ -275,8 +275,8 @@ fn section(title: &'static str, pal: Pal, body: impl IntoElement) -> impl IntoEl
         .child(body)
 }
 
-fn caption(text: &'static str, pal: Pal) -> impl IntoElement {
-    div().text_xs().text_color(pal.muted).child(text)
+fn caption(text: impl Into<SharedString>, pal: Pal) -> impl IntoElement {
+    div().text_xs().text_color(pal.muted).child(text.into())
 }
 
 fn rel(file: &Path, root: &Path) -> String {
@@ -574,11 +574,31 @@ fn details(a: &Assessment, stacked: bool, pal: Pal) -> AnyElement {
         .child(caption(pal.ui.why_it_matters, pal))
         .child(a.explanation.clone())
         .when(!a.recommendations.is_empty(), |s| {
-            s.child(caption(pal.ui.alternatives, pal)).children(
-                a.recommendations.iter().map(|r| {
-                    div().child(format!("• {} ({})", r.name, r.implementations.join(", ")))
-                }),
-            )
+            let groups = a.replacements();
+            // The ones that fit an uncertain purpose stand out from the others.
+            let several = groups.len() > 1;
+            let labels = if several {
+                pal.lang.replace_with(&groups, Some(&a.finding))
+            } else {
+                vec![pal.ui.alternatives.to_string()]
+            };
+            s.children(labels.into_iter().zip(groups).map(|(label, group)| {
+                let fits = group.fits;
+                v_flex()
+                    .gap_4()
+                    .child(caption(label, pal))
+                    .children(group.options.into_iter().map(|r| {
+                        let name = pal.lang.alternative(r, group.purpose);
+                        let text = if r.implementations.is_empty() {
+                            format!("• {name}")
+                        } else {
+                            format!("• {name} ({})", r.implementations.join(", "))
+                        };
+                        div()
+                            .when(several && fits, |s| s.font_semibold())
+                            .child(text)
+                    }))
+            }))
         })
         .when(!a.advice.is_empty(), |s| {
             s.child(caption(pal.ui.advice, pal))

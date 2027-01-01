@@ -116,6 +116,12 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Whether the code itself states the purpose. Only then may the purpose
+    /// make a finding less urgent, or leave an alternative out.
+    pub fn purpose_is_certain(&self) -> bool {
+        self.purpose_confidence == Some(Confidence::High)
+    }
+
     /// The confidence of a purpose that was inferred. `None` when the code
     /// states the purpose, or when nothing shows it.
     pub fn inferred_purpose(&self) -> Option<Confidence> {

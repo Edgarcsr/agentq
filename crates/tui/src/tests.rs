@@ -115,6 +115,30 @@ fn details_follow_the_selection() {
 }
 
 #[test]
+fn an_uncertain_purpose_shows_what_each_alternative_is_for() {
+    let key = |confidence| fixtures::rsa_key(Purpose::Signature, Some(confidence), Lang::En);
+    let other = "If used for key exchange:";
+
+    let stated = draw(&mut app_with(vec![key(Confidence::High)]), 160, 48);
+    assert!(stated.contains("Replace with"), "{stated}");
+    assert!(!stated.contains(other), "{stated}");
+
+    let inferred = draw(&mut app_with(vec![key(Confidence::Low)]), 160, 48);
+    let at = |text: &str| {
+        inferred
+            .find(text)
+            .unwrap_or_else(|| panic!("missing `{text}` in:\n{inferred}"))
+    };
+    assert_eq!(inferred.matches("Replace with").count(), 1, "{inferred}");
+    assert!(at("Replace with (signature, inferred)") < at("• ML-DSA"));
+    assert!(at("• SLH-DSA") < at(other));
+    assert!(at(other) < at("• ML-KEM"));
+    assert!(at("• ML-KEM") < at("If used for encryption:"));
+    assert_eq!(inferred.matches("• ML-KEM").count(), 2, "{inferred}");
+    assert!(at("If used for encryption:") < at("with a symmetric cipher"));
+}
+
+#[test]
 fn safe_findings_show_no_replacement() {
     let mut app = app();
     app.handle_key(KeyCode::Char('G'));

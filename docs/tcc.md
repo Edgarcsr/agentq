@@ -335,6 +335,16 @@ A urgência de um achado que o Shor quebra segue a desigualdade de Mosca: a migr
 
 Os cinco parâmetros (x para confidencialidade, x para autenticidade, y, z e a janela, de 3 anos) são configuráveis por `--confidentiality-years`, `--authenticity-years`, `--migration-years` e `--quantum-years`, ou na tabela `[mosca]` de `~/.agentq/config.toml`. Os padrões tomam z = 9 pelo prazo de 2035 do NIST IR 8547 e são hipóteses de trabalho, não medidas. Cada achado carrega a margem calculada, para que a classificação possa ser auditada. O Grover só reduz pela metade o nível de segurança, por isso não passa de baixa.
 
+As alternativas dependem do propósito e de quão certo ele é:
+
+| Propósito | Alternativas mostradas |
+| --- | --- |
+| Dito pelo código (confiança alta) | Só as que servem ao propósito |
+| Inferido (confiança média ou baixa) | Todas: primeiro as que servem ao propósito, depois as que servem a cada um dos outros propósitos possíveis do algoritmo |
+| Desconhecido | Todas: para cada propósito possível, as que servem a ele |
+
+Um propósito inferido pode estar errado, e nesse caso esconder as outras alternativas esconderia a resposta certa. Por isso ele só muda a ordem e o destaque, e o relatório pede para confirmar o uso da chave. O propósito do ML-KEM é só a troca de chaves, mas, combinado com uma cifra simétrica, ele substitui a cifragem RSA. A base registra isso no campo `with_cipher`, e o relatório mostra, nesse caso, "ML-KEM com uma cifra simétrica". No JSON, `recommendations[].purposes` diz a que propósitos cada alternativa serve, e `recommendations[].with_cipher`, para quais deles ela precisa da cifra.
+
 Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chaves recebe uma nota dizendo que o caso é menos grave que o mesmo hash usado em resumos; e chaves RSA, DSA ou DH abaixo de 2048 bits recebem um aviso de que já são fracas hoje.
 
 ### 5.5 Relatórios e interface

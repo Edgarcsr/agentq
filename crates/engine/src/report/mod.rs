@@ -6,7 +6,7 @@ mod markdown;
 mod sarif;
 mod text;
 
-use crate::assess::{Assessment, Urgency};
+use crate::assess::{Assessment, Recommendation, Replacements, Urgency};
 use crate::detect::Language;
 use crate::finding::{Finding, NistStatus};
 use crate::i18n::Lang;
@@ -156,19 +156,20 @@ pub(crate) fn key_size_label(bits: Option<u32>) -> String {
     bits.map_or(String::new(), |bits| format!("{bits}-bit"))
 }
 
-/// Names of the recommended alternatives, joined for display.
-pub(crate) fn recommendation_names(assessment: &Assessment) -> Vec<&str> {
-    assessment
-        .recommendations
+/// Names of the alternatives for one purpose, joined for display.
+pub(crate) fn names(group: &Replacements, lang: Lang) -> String {
+    let names: Vec<String> = group
+        .options
         .iter()
-        .map(|recommendation| recommendation.name.as_str())
-        .collect()
+        .map(|option| lang.alternative(option, group.purpose))
+        .collect();
+    names.join(", ")
 }
 
-/// Implementations of all recommended alternatives, without repeats.
-pub(crate) fn implementations(assessment: &Assessment) -> Vec<&str> {
+/// Implementations of the recommended alternatives, without repeats.
+pub(crate) fn implementations(recommendations: &[Recommendation]) -> Vec<&str> {
     let mut seen: Vec<&str> = Vec::new();
-    for recommendation in &assessment.recommendations {
+    for recommendation in recommendations {
         for implementation in &recommendation.implementations {
             if !seen.contains(&implementation.as_str()) {
                 seen.push(implementation);
@@ -225,6 +226,16 @@ pub mod fixtures {
         .iter()
         .filter_map(|finding| assess_with(finding, KnowledgeBase::embedded(), Lang::En, &mosca))
         .collect()
+    }
+
+    /// One RSA key whose purpose is `purpose`, as certain as `confidence`.
+    pub fn rsa_key(purpose: Purpose, confidence: Option<Confidence>, lang: Lang) -> Assessment {
+        let mut finding = assessments().remove(0).finding;
+        finding.algorithm = "rsa".into();
+        finding.purpose = purpose;
+        finding.purpose_confidence = confidence;
+        crate::assess::assess(&finding, KnowledgeBase::embedded(), lang)
+            .expect("RSA is in the knowledge base")
     }
 
     /// [`assessments`], but the purpose of the ECDSA key was inferred.

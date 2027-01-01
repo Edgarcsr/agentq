@@ -4,9 +4,11 @@
 //! already safe are an inventory matter, not an alert. Uses of an algorithm
 //! missing from the knowledge base are listed as notes for manual review.
 
-use super::{Report, implementations, key_size_label, recommendation_names, urgency_name};
-use crate::assess::{Assessment, Urgency};
-use crate::finding::Finding;
+use super::{Report, implementations, key_size_label, names, urgency_name};
+use crate::assess::{Assessment, Replacements, Urgency, alternatives, group_by_purpose};
+use crate::finding::{Finding, Purpose};
+use crate::i18n::Lang;
+use crate::knowledge::KnowledgeBase;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -84,11 +86,37 @@ fn message(report: &Report, assessment: &Assessment) -> String {
         assessment.explanation
     )
     .replace("  ", " ");
-    let alternatives = recommendation_names(assessment);
-    if !alternatives.is_empty() {
-        text.push_str(&format!(" Replace with: {}.", alternatives.join(", ")));
+    for sentence in sentences(&assessment.replacements(), Some(finding), report.lang) {
+        text.push(' ');
+        text.push_str(&sentence);
     }
     text
+}
+
+/// One sentence for each group of alternatives.
+fn sentences(groups: &[Replacements], finding: Option<&Finding>, lang: Lang) -> Vec<String> {
+    lang.replace_with(groups, finding)
+        .iter()
+        .zip(groups)
+        .map(|(label, group)| format!("{label}: {}.", names(group, lang)))
+        .collect()
+}
+
+/// The help of a rule. Every finding of the algorithm shares it, whatever its
+/// purpose, so it lists all the alternatives and what each one is for.
+fn help(algorithm: &str, lang: Lang) -> String {
+    let knowledge = KnowledgeBase::embedded();
+    let all = knowledge
+        .get(algorithm)
+        .map(|algorithm| alternatives(algorithm, knowledge))
+        .unwrap_or_default();
+    let mut help = sentences(&group_by_purpose(&all, Purpose::Unknown), None, lang);
+    let implementations = implementations(&all);
+    if !implementations.is_empty() {
+        let label = lang.t().implementations;
+        help.push(format!("{label}: {}.", implementations.join(", ")));
+    }
+    help.join(" ")
 }
 
 pub fn render(report: &Report) -> String {
@@ -117,23 +145,23 @@ pub fn render(report: &Report) -> String {
     let mut rule_objects: Vec<Value> = rules
         .iter()
         .map(|(id, (assessment, urgency))| {
-            let help = format!(
-                "Replace with: {}. Implementations: {}.",
-                recommendation_names(assessment).join(", "),
-                implementations(assessment).join(", ")
-            );
-            json!({
+            let mut rule = json!({
                 "id": id,
                 "name": assessment.algorithm_name,
                 "shortDescription": { "text": format!("{} is exposed to quantum attacks", assessment.algorithm_name) },
                 "fullDescription": { "text": assessment.explanation },
-                "help": { "text": help },
                 "defaultConfiguration": { "level": level(*urgency) },
                 "properties": {
                     "tags": ["cryptography", "post-quantum", "security"],
                     "security-severity": severity(*urgency),
                 },
-            })
+            });
+            // Some algorithms, such as ChaCha20, have nothing to be replaced with.
+            let help = help(&assessment.finding.algorithm, report.lang);
+            if !help.is_empty() {
+                rule["help"] = json!({ "text": help });
+            }
+            rule
         })
         .collect();
     if unrecognized {
@@ -210,6 +238,7 @@ pub fn render(report: &Report) -> String {
 mod tests {
     use super::super::fixtures;
     use super::*;
+    use crate::finding::Confidence;
 
     fn sarif() -> Value {
         let files = fixtures::files();
@@ -267,6 +296,29 @@ mod tests {
             .unwrap();
         assert_eq!(ecdsa["properties"]["confidence"], "High");
         assert_eq!(ecdsa["properties"]["purposeConfidence"], "Medium");
+    }
+
+    #[test]
+    fn a_rule_lists_the_alternatives_for_every_purpose() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        // Only a signature was found, but the rule is about RSA.
+        let stated = Some(Confidence::High);
+        report.assessments = vec![fixtures::rsa_key(Purpose::Signature, stated, Lang::En)];
+        let doc: Value = serde_json::from_str(&render(&report)).unwrap();
+        let run = &doc["runs"][0];
+        assert_eq!(
+            run["tool"]["driver"]["rules"][0]["help"]["text"],
+            "Replace with, if used for key exchange: ML-KEM (CRYSTALS-Kyber). \
+             If used for encryption: ML-KEM (CRYSTALS-Kyber) with a symmetric cipher. \
+             If used for signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)."
+        );
+        let message = run["results"][0]["message"]["text"].as_str().unwrap();
+        assert!(
+            message.ends_with(" Replace with: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)."),
+            "{message}"
+        );
+        assert!(!message.contains("ML-KEM"), "{message}");
     }
 
     #[test]

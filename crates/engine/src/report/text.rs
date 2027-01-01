@@ -1,4 +1,4 @@
-use super::{Report, implementations, key_size_label, recommendation_names};
+use super::{Report, implementations, key_size_label, names};
 use crate::assess::Urgency;
 use crate::i18n::fill;
 use std::fmt::Write;
@@ -119,19 +119,20 @@ pub fn render(report: &Report) -> String {
             continue;
         }
         writeln!(out, "    {}: {}", t.why, assessment.explanation).unwrap();
-        let names = recommendation_names(assessment);
-        if !names.is_empty() {
-            writeln!(out, "    {}: {}", t.replace_with, names.join(", ")).unwrap();
-            let implementations = implementations(assessment);
-            if !implementations.is_empty() {
-                writeln!(
-                    out,
-                    "    {}: {}",
-                    t.implementations,
-                    implementations.join(", ")
-                )
-                .unwrap();
-            }
+        let groups = assessment.replacements();
+        let labels = lang.replace_with(&groups, Some(finding));
+        for (label, group) in labels.iter().zip(&groups) {
+            writeln!(out, "    {label}: {}", names(group, lang)).unwrap();
+        }
+        let implementations = implementations(&assessment.recommendations);
+        if !implementations.is_empty() {
+            writeln!(
+                out,
+                "    {}: {}",
+                t.implementations,
+                implementations.join(", ")
+            )
+            .unwrap();
         }
         for advice in &assessment.advice {
             writeln!(out, "    {}: {advice}", t.note).unwrap();
@@ -144,6 +145,8 @@ pub fn render(report: &Report) -> String {
 mod tests {
     use super::super::fixtures;
     use super::*;
+    use crate::finding::{Confidence, Purpose};
+    use crate::i18n::Lang;
 
     #[test]
     fn text_report_lists_files_summary_and_findings() {
@@ -179,6 +182,48 @@ mod tests {
         assert!(
             text.contains("(confiança: Alta, inferência do propósito: Média)"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn an_inferred_purpose_comes_first_and_the_others_say_what_they_are_for() {
+        let files = fixtures::files();
+        let mut report = fixtures::report(&files);
+        let mut lines = |purpose, confidence, lang| {
+            report.lang = lang;
+            report.assessments = vec![fixtures::rsa_key(purpose, confidence, lang)];
+            let text = render(&report);
+            let start = text.find("ML-").unwrap();
+            let start = text[..start].rfind('\n').unwrap() + 1;
+            let lines: Vec<String> = text[start..]
+                .lines()
+                .take_while(|line| line.contains(": ML-"))
+                .map(|line| line.trim().to_string())
+                .collect();
+            lines
+        };
+        const KEM: &str = "ML-KEM (CRYSTALS-Kyber)";
+        const SIGN: &str = "ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)";
+
+        assert_eq!(
+            lines(Purpose::Signature, Some(Confidence::High), Lang::En),
+            [format!("Replace with: {SIGN}")]
+        );
+        assert_eq!(
+            lines(Purpose::Signature, Some(Confidence::Low), Lang::En),
+            [
+                format!("Replace with (signature, inferred): {SIGN}"),
+                format!("If used for key exchange: {KEM}"),
+                format!("If used for encryption: {KEM} with a symmetric cipher"),
+            ]
+        );
+        assert_eq!(
+            lines(Purpose::Unknown, None, Lang::PtBr),
+            [
+                format!("Substituir por, se usado para troca de chaves: {KEM}"),
+                format!("Se usado para cifragem: {KEM} com uma cifra simétrica"),
+                format!("Se usado para assinatura: {SIGN}"),
+            ]
         );
     }
 
