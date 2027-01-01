@@ -6,7 +6,7 @@ mod markdown;
 mod sarif;
 mod text;
 
-use crate::assess::{Assessment, Recommendation, Urgency};
+use crate::assess::{Assessment, Recommendation, Replacements, Urgency};
 use crate::detect::Language;
 use crate::finding::{Finding, NistStatus};
 use crate::i18n::Lang;
@@ -156,9 +156,13 @@ pub(crate) fn key_size_label(bits: Option<u32>) -> String {
     bits.map_or(String::new(), |bits| format!("{bits}-bit"))
 }
 
-/// Names of some recommended alternatives, joined for display.
-pub(crate) fn names(options: &[&Recommendation]) -> String {
-    let names: Vec<&str> = options.iter().map(|option| option.name.as_str()).collect();
+/// Names of the alternatives for one purpose, joined for display.
+pub(crate) fn names(group: &Replacements, lang: Lang) -> String {
+    let names: Vec<String> = group
+        .options
+        .iter()
+        .map(|option| lang.alternative(option, group.purpose))
+        .collect();
     names.join(", ")
 }
 

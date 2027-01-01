@@ -98,7 +98,7 @@ fn sentences(groups: &[Replacements], finding: Option<&Finding>, lang: Lang) -> 
     lang.replace_with(groups, finding)
         .iter()
         .zip(groups)
-        .map(|(label, group)| format!("{label}: {}.", names(&group.options)))
+        .map(|(label, group)| format!("{label}: {}.", names(group, lang)))
         .collect()
 }
 
@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(
             run["tool"]["driver"]["rules"][0]["help"]["text"],
             "Replace with, if used for key exchange: ML-KEM (CRYSTALS-Kyber). \
-             If used for encryption: ML-KEM (CRYSTALS-Kyber). \
+             If used for encryption: ML-KEM (CRYSTALS-Kyber) with a symmetric cipher. \
              If used for signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)."
         );
         let message = run["results"][0]["message"]["text"].as_str().unwrap();

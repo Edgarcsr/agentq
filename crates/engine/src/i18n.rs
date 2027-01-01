@@ -4,7 +4,7 @@
 //! expanded by a macro into a struct and one constant per language, so a
 //! message that is missing in a language does not compile.
 
-use crate::assess::{Replacements, Urgency};
+use crate::assess::{Recommendation, Replacements, Urgency};
 use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::knowledge::Attack;
 use std::fmt::Display;
@@ -110,17 +110,17 @@ impl Lang {
     pub fn replace_with(self, groups: &[Replacements], finding: Option<&Finding>) -> Vec<String> {
         let t = self.t();
         let label = |(index, group): (usize, &Replacements)| {
-            if let Some(purpose) = group.only_for {
+            let purpose = self.purpose(group.purpose);
+            if !group.fits {
                 let template = if index == 0 {
                     t.replace_with_if
                 } else {
                     t.if_used_for
                 };
-                return fill(template, &[("purpose", &self.purpose(purpose))]);
+                return fill(template, &[("purpose", &purpose)]);
             }
             match finding {
                 Some(finding) if groups.len() > 1 => {
-                    let purpose = self.purpose(finding.purpose);
                     if finding.inferred_purpose().is_some() {
                         format!("{} ({purpose}, {})", t.replace_with, t.inferred)
                     } else {
@@ -131,6 +131,16 @@ impl Lang {
             }
         };
         groups.iter().enumerate().map(label).collect()
+    }
+
+    /// The name of an alternative, and what it needs to serve `purpose`:
+    /// "ML-KEM with a symmetric cipher" for encryption.
+    pub fn alternative(self, option: &Recommendation, purpose: Purpose) -> String {
+        if option.with_cipher.contains(&purpose) {
+            fill(self.t().with_cipher, &[("name", &option.name)])
+        } else {
+            option.name.clone()
+        }
     }
 
     /// Lowercase name of an urgency, as in "high".
@@ -300,6 +310,7 @@ texts! {
     replace_with_if: "Replace with, if used for {purpose}", "Substituir por, se usado para {purpose}";
     if_used_for: "If used for {purpose}", "Se usado para {purpose}";
     inferred: "inferred", "inferido";
+    with_cipher: "{name} with a symmetric cipher", "{name} com uma cifra simétrica";
     implementations: "Implementations", "Implementações";
     note: "Note", "Nota";
     md_title: "agentq report", "Relatório do agentq";
@@ -574,6 +585,7 @@ mod tests {
             (EN.purpose_inferred, PT_BR.purpose_inferred),
             (EN.replace_with_if, PT_BR.replace_with_if),
             (EN.if_used_for, PT_BR.if_used_for),
+            (EN.with_cipher, PT_BR.with_cipher),
             (EN.report_title, PT_BR.report_title),
             (EN.report_kb, PT_BR.report_kb),
             (EN.report_files_detected, PT_BR.report_files_detected),

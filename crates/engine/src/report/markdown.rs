@@ -13,14 +13,11 @@ fn cell(text: &str) -> String {
 fn replacements_cell(assessment: &Assessment, lang: Lang) -> String {
     let groups = assessment.replacements();
     if let [only] = groups.as_slice() {
-        return names(&only.options);
+        return names(only, lang);
     }
     let parts: Vec<String> = groups
         .iter()
-        .map(|group| {
-            let purpose = group.only_for.unwrap_or(assessment.finding.purpose);
-            format!("{}: {}", lang.purpose(purpose), names(&group.options))
-        })
+        .map(|group| format!("{}: {}", lang.purpose(group.purpose), names(group, lang)))
         .collect();
     parts.join("; ")
 }
@@ -142,7 +139,7 @@ pub fn render(report: &Report) -> String {
         let groups = assessment.replacements();
         let labels = lang.replace_with(&groups, Some(finding));
         for (label, group) in labels.iter().zip(&groups) {
-            writeln!(out, "- **{label}:** {}", names(&group.options)).unwrap();
+            writeln!(out, "- **{label}:** {}", names(group, lang)).unwrap();
         }
         let implementations = implementations(&assessment.recommendations);
         if !implementations.is_empty() {
@@ -210,9 +207,9 @@ mod tests {
         report.assessments = vec![fixtures::rsa_key(Purpose::Signature, inferred, Lang::En)];
         let md = render(&report);
         for expected in [
-            "| signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+); key exchange: ML-KEM (CRYSTALS-Kyber); encryption: ML-KEM (CRYSTALS-Kyber) |",
+            "| signature: ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+); key exchange: ML-KEM (CRYSTALS-Kyber); encryption: ML-KEM (CRYSTALS-Kyber) with a symmetric cipher |",
             "- **Replace with (signature, inferred):** ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)\n",
-            "- **If used for key exchange:** ML-KEM (CRYSTALS-Kyber)\n- **If used for encryption:** ML-KEM (CRYSTALS-Kyber)\n",
+            "- **If used for key exchange:** ML-KEM (CRYSTALS-Kyber)\n- **If used for encryption:** ML-KEM (CRYSTALS-Kyber) with a symmetric cipher\n",
         ] {
             assert!(md.contains(expected), "missing `{expected}` in:\n{md}");
         }

@@ -122,7 +122,7 @@ pub fn render(report: &Report) -> String {
         let groups = assessment.replacements();
         let labels = lang.replace_with(&groups, Some(finding));
         for (label, group) in labels.iter().zip(&groups) {
-            writeln!(out, "    {label}: {}", names(&group.options)).unwrap();
+            writeln!(out, "    {label}: {}", names(group, lang)).unwrap();
         }
         let implementations = implementations(&assessment.recommendations);
         if !implementations.is_empty() {
@@ -214,14 +214,14 @@ mod tests {
             [
                 format!("Replace with (signature, inferred): {SIGN}"),
                 format!("If used for key exchange: {KEM}"),
-                format!("If used for encryption: {KEM}"),
+                format!("If used for encryption: {KEM} with a symmetric cipher"),
             ]
         );
         assert_eq!(
             lines(Purpose::Unknown, None, Lang::PtBr),
             [
                 format!("Substituir por, se usado para troca de chaves: {KEM}"),
-                format!("Se usado para cifragem: {KEM}"),
+                format!("Se usado para cifragem: {KEM} com uma cifra simétrica"),
                 format!("Se usado para assinatura: {SIGN}"),
             ]
         );

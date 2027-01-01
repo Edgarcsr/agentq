@@ -6,8 +6,9 @@
 //! too, because knowing what is already migrated is part of the answer.
 
 use super::{Report, names, urgency_name};
-use crate::assess::{Assessment, Recommendation, group_by_purpose};
+use crate::assess::{Assessment, Recommendation, Replacements, group_by_purpose};
 use crate::finding::{Finding, Purpose};
+use crate::i18n::Lang;
 use crate::knowledge::{Attack, Family, KnowledgeBase};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -134,9 +135,9 @@ fn occurrence(root: &str, finding: &Finding) -> Value {
 }
 
 /// `agentq:replaceWith` with the alternatives of every finding of a component,
-/// the ones that fit its purpose first. When they are not all for the same
-/// purposes, one more property for each purpose tells them apart, such as
-/// `agentq:replaceWith:signature`.
+/// the ones that fit its purpose first. When the purpose says more, because it
+/// tells them apart or one of them needs a symmetric cipher for it, each
+/// purpose has one more property, such as `agentq:replaceWith:signature`.
 fn replace_with(findings: &[&Assessment]) -> Vec<Value> {
     let mut all: Vec<Recommendation> = Vec::new();
     for option in findings.iter().flat_map(|a| &a.recommendations) {
@@ -151,19 +152,22 @@ fn replace_with(findings: &[&Assessment]) -> Vec<Value> {
     if groups.is_empty() {
         return vec![];
     }
-    let property = |name: String, options: &[&Recommendation]| json!({ "name": name, "value": names(options) });
-    let mut sorted: Vec<&Recommendation> = Vec::new();
+    let mut sorted: Vec<&str> = Vec::new();
     for option in groups.iter().flat_map(|group| &group.options) {
-        if !sorted.contains(option) {
-            sorted.push(option);
+        if !sorted.contains(&option.name.as_str()) {
+            sorted.push(&option.name);
         }
     }
-    let mut properties = vec![property("agentq:replaceWith".into(), &sorted)];
-    if groups.len() > 1 {
+    let mut properties = vec![json!({ "name": "agentq:replaceWith", "value": sorted.join(", ") })];
+    let needs_cipher = |group: &Replacements| {
+        let needs = |option: &&Recommendation| option.with_cipher.contains(&group.purpose);
+        group.options.iter().any(needs)
+    };
+    if groups.len() > 1 || groups.iter().any(needs_cipher) {
         for group in &groups {
-            let key = json!(group.only_for.unwrap_or(purpose));
+            let key = json!(group.purpose);
             let name = format!("agentq:replaceWith:{}", key.as_str().unwrap_or_default());
-            properties.push(property(name, &group.options));
+            properties.push(json!({ "name": name, "value": names(group, Lang::En) }));
         }
     }
     properties
@@ -267,7 +271,6 @@ mod tests {
     use super::super::fixtures;
     use super::*;
     use crate::finding::Confidence;
-    use crate::i18n::Lang;
 
     fn cbom() -> Value {
         let files = fixtures::files();
@@ -332,6 +335,7 @@ mod tests {
         };
         let row = |name: &str, value: &str| (name.to_string(), value.to_string());
         const KEM: &str = "ML-KEM (CRYSTALS-Kyber)";
+        const KEM_AND_CIPHER: &str = "ML-KEM (CRYSTALS-Kyber) with a symmetric cipher";
         const SIGN: &str = "ML-DSA (CRYSTALS-Dilithium), SLH-DSA (SPHINCS+)";
 
         let stated = rsa(Purpose::Signature, Some(Confidence::High));
@@ -346,10 +350,20 @@ mod tests {
                     row("agentq:replaceWith", &format!("{SIGN}, {KEM}")),
                     row("agentq:replaceWith:signature", SIGN),
                     row("agentq:replaceWith:key_exchange", KEM),
-                    row("agentq:replaceWith:encryption", KEM),
+                    row("agentq:replaceWith:encryption", KEM_AND_CIPHER),
                 ]
             );
         }
+
+        // The list keeps plain names; the property of the purpose says the rest.
+        let encryption = rsa(Purpose::Encryption, Some(Confidence::High));
+        assert_eq!(
+            properties(&[&encryption]),
+            [
+                row("agentq:replaceWith", KEM),
+                row("agentq:replaceWith:encryption", KEM_AND_CIPHER),
+            ]
+        );
     }
 
     #[test]

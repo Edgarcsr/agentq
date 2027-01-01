@@ -583,15 +583,16 @@ fn details(a: &Assessment, stacked: bool, pal: Pal) -> AnyElement {
                 vec![pal.ui.alternatives.to_string()]
             };
             s.children(labels.into_iter().zip(groups).map(|(label, group)| {
-                let fits = group.only_for.is_none();
+                let fits = group.fits;
                 v_flex()
                     .gap_4()
                     .child(caption(label, pal))
                     .children(group.options.into_iter().map(|r| {
+                        let name = pal.lang.alternative(r, group.purpose);
                         let text = if r.implementations.is_empty() {
-                            format!("• {}", r.name)
+                            format!("• {name}")
                         } else {
-                            format!("• {} ({})", r.name, r.implementations.join(", "))
+                            format!("• {name} ({})", r.implementations.join(", "))
                         };
                         div()
                             .when(several && fits, |s| s.font_semibold())

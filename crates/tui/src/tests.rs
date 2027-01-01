@@ -135,6 +135,7 @@ fn an_uncertain_purpose_shows_what_each_alternative_is_for() {
     assert!(at(other) < at("• ML-KEM"));
     assert!(at("• ML-KEM") < at("If used for encryption:"));
     assert_eq!(inferred.matches("• ML-KEM").count(), 2, "{inferred}");
+    assert!(at("If used for encryption:") < at("with a symmetric cipher"));
 }
 
 #[test]

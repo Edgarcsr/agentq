@@ -490,12 +490,13 @@ fn detail_lines(a: &Assessment, root: &str, lang: Lang) -> Vec<Line<'static>> {
                 Line::from(Span::styled(format!("  {label}:"), Style::new().fg(MUTED)))
             });
             // The ones that fit an uncertain purpose stand out from the others.
-            let suggested = groups.len() > 1 && group.only_for.is_none();
+            let suggested = groups.len() > 1 && group.fits;
             for option in &group.options {
+                let name = lang.alternative(option, group.purpose);
                 lines.push(if suggested {
-                    bullet(&option.name).patch_style(Modifier::BOLD)
+                    bullet(&name).patch_style(Modifier::BOLD)
                 } else {
-                    bullet(&option.name)
+                    bullet(&name)
                 });
             }
         }

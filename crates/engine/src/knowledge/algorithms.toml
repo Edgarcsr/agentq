@@ -34,16 +34,18 @@
 #                      KEMs and key transport) | signature | encryption | hash | mac |
 #                      key_derivation. The purpose of a key is inferred only among
 #                      these, so changing them changes the results.
+#   with_cipher        (optional) Purposes the algorithm covers only together with a
+#                      symmetric cipher. A KEM alone cannot encrypt data, but a KEM
+#                      plus a symmetric cipher replaces public-key encryption. Used
+#                      to match alternatives, never to infer the purpose of a key.
 #   key_for            (optional) For an entry that is a kind of key and not an
 #                      algorithm (`ec`): ids of the algorithms that use it. A call that
 #                      names one of them shows what such a key is for.
 #   pqc_alternatives   Ids of the recommended replacements: post-quantum algorithms
 #                      for public-key entries, stronger classical algorithms for weak
 #                      symmetric ciphers and hashes. When there are any, each purpose
-#                      of the entry needs at least one; a post-quantum key_exchange
-#                      entry also counts as the replacement for public-key
-#                      encryption, because a KEM plus a symmetric cipher does
-#                      that job (the KEM alone cannot encrypt data).
+#                      of the entry needs at least one that lists it in `purposes`
+#                      or `with_cipher`.
 #   rationale, notes   Explanation in English; rationale_pt and notes_pt in Portuguese.
 #   deprecate_after    (optional) Date after which NIST IR 8547 deprecates the
 #                      algorithm; any policy date sets a low urgency floor.
@@ -493,6 +495,7 @@ family = "pqc"
 attack = "none"
 nist_status = "acceptable"
 purposes = ["key_exchange"]
+with_cipher = ["encryption"]
 pqc_alternatives = []
 rationale = "Lattice-based key encapsulation based on module learning with errors, with no known efficient quantum attack."
 notes = "ML-KEM is a key-encapsulation mechanism (KEM), not a direct encryption scheme: one party encapsulates a fresh shared secret to the other's public key, which is not symmetric like Diffie-Hellman. To replace RSA encryption, combine it with a symmetric AEAD (for example through HPKE). Parameter sets ML-KEM-512, 768 and 1024; NIST recommends ML-KEM-768 as the default, while CNSA 2.0 requires ML-KEM-1024. ML-KEM-768 has 1184-byte public keys and 1088-byte ciphertexts. Use hybrid with X25519 during the transition."

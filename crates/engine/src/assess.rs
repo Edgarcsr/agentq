@@ -28,14 +28,19 @@ pub struct Recommendation {
     /// in scans saved before this was recorded.
     #[serde(default)]
     pub purposes: Vec<Purpose>,
+    /// Those of `purposes` that it only takes over together with a symmetric
+    /// cipher.
+    #[serde(default)]
+    pub with_cipher: Vec<Purpose>,
 }
 
 /// Recommendations to show together, because they are for the same purpose.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replacements<'a> {
-    /// The purpose these are for, when the finding may not have it. `None` for
-    /// the ones that fit the purpose of the finding.
-    pub only_for: Option<Purpose>,
+    pub purpose: Purpose,
+    /// Whether `purpose` is the one of the finding, and not another that the
+    /// algorithm found can have.
+    pub fits: bool,
     pub options: Vec<&'a Recommendation>,
 }
 
@@ -53,7 +58,8 @@ pub fn group_by_purpose(
     let first = &recommendations[0].purposes;
     if recommendations.iter().all(|r| r.purposes == *first) {
         return vec![Replacements {
-            only_for: None,
+            purpose,
+            fits: true,
             options: recommendations.iter().collect(),
         }];
     }
@@ -67,7 +73,8 @@ pub fn group_by_purpose(
     purposes
         .into_iter()
         .map(|served| Replacements {
-            only_for: (served != purpose).then_some(served),
+            purpose: served,
+            fits: served == purpose,
             options: recommendations
                 .iter()
                 .filter(|r| r.purposes.contains(&served))
@@ -287,16 +294,18 @@ pub(crate) fn alternatives(
         .pqc_alternatives
         .iter()
         .filter_map(|id| knowledge.get(id))
-        .map(|alternative| Recommendation {
-            id: alternative.id.clone(),
-            name: alternative.name.clone(),
-            implementations: alternative.implementations.clone(),
-            purposes: algorithm
-                .purposes
-                .iter()
-                .copied()
-                .filter(|purpose| alternative.replaces(algorithm, *purpose))
-                .collect(),
+        .map(|alternative| {
+            let mut purposes = algorithm.purposes.clone();
+            purposes.retain(|purpose| alternative.covers(*purpose));
+            let mut with_cipher = alternative.with_cipher.clone();
+            with_cipher.retain(|purpose| purposes.contains(purpose));
+            Recommendation {
+                id: alternative.id.clone(),
+                name: alternative.name.clone(),
+                implementations: alternative.implementations.clone(),
+                purposes,
+                with_cipher,
+            }
         })
         .collect()
 }
@@ -425,6 +434,28 @@ mod tests {
     }
 
     #[test]
+    fn only_encryption_needs_a_cipher_next_to_ml_kem() {
+        let with_cipher = |algorithm: &str| {
+            let a = assess_one(algorithm, Purpose::Unknown);
+            a.recommendations
+                .into_iter()
+                .map(|option| (option.id, option.with_cipher))
+                .collect::<Vec<_>>()
+        };
+        let row = |id: &str, purposes: &[Purpose]| (id.to_string(), purposes.to_vec());
+        assert_eq!(
+            with_cipher("rsa"),
+            [
+                row("ml-kem", &[Purpose::Encryption]),
+                row("ml-dsa", &[]),
+                row("slh-dsa", &[]),
+            ]
+        );
+        // An ECDH key is never used to encrypt, so the cipher does not come up.
+        assert_eq!(with_cipher("ecdh"), [row("ml-kem", &[])]);
+    }
+
+    #[test]
     fn ec_key_recommendation_depends_on_purpose() {
         assert_eq!(ids(&assess_one("ec", Purpose::KeyExchange)), ["ml-kem"]);
         assert_eq!(
@@ -437,14 +468,15 @@ mod tests {
         );
     }
 
-    /// The replacements as `(only_for, ids)`.
+    /// The replacements as `(purpose, ids)`, with no purpose for the ones that
+    /// fit the finding.
     fn groups(assessment: &Assessment) -> Vec<(Option<Purpose>, Vec<&str>)> {
         assessment
             .replacements()
             .into_iter()
             .map(|group| {
                 let ids = group.options.iter().map(|r| r.id.as_str()).collect();
-                (group.only_for, ids)
+                ((!group.fits).then_some(group.purpose), ids)
             })
             .collect()
     }
@@ -530,7 +562,9 @@ mod tests {
             serde_json::json!(["key_exchange", "encryption"])
         );
         for option in json["recommendations"].as_array_mut().unwrap() {
-            option.as_object_mut().unwrap().remove("purposes");
+            let option = option.as_object_mut().unwrap();
+            option.remove("purposes");
+            option.remove("with_cipher");
         }
         let old: Assessment = serde_json::from_value(json).unwrap();
         // Shown as one plain list, as it was then.
