@@ -8,6 +8,7 @@ use super::{Cmd, Msg, NotOpened, ScanOptions, Screen, Tui, perform};
 use engine::analysis::Analysis;
 use engine::analysis::analyze_directory;
 use engine::assess::Urgency;
+use engine::detect::Language;
 use engine::finding::{Confidence, Purpose};
 use engine::i18n::Lang;
 use engine::mosca::Mosca;
@@ -283,6 +284,41 @@ fn overview_shows_totals_and_rankings() {
     }
     // The findings list belongs to the other tab.
     assert!(!screen.contains("Why it matters"), "{screen}");
+}
+
+#[test]
+fn overview_says_which_languages_were_not_analyzed() {
+    for (lang, note) in [(Lang::En, "not analyzed"), (Lang::PtBr, "não analisada")] {
+        let mut app = app_in(lang);
+        app.handle_key(KeyCode::Char('1'));
+        let screen = draw(&mut app, 80, 24);
+        let row = |label: &str| screen.lines().find(|l| l.contains(label)).unwrap();
+        assert!(row("Go  ").contains(note), "{screen}");
+        assert!(row("Go  ").contains("1 (25%)"), "{screen}");
+        assert!(!row("JS/TS").contains(note), "{screen}");
+    }
+}
+
+#[test]
+fn overview_says_how_many_languages_did_not_fit() {
+    let mut app = app();
+    app.replace(Analysis {
+        manifests: vec![],
+        files: Language::ALL[..20]
+            .iter()
+            .map(|language| ("a".into(), *language))
+            .collect(),
+        assessments: vec![],
+        unassessed: vec![],
+    });
+    app.handle_key(KeyCode::Char('1'));
+    let screen = draw(&mut app, 80, 24);
+    let shown = screen.lines().filter(|l| l.contains("1 (5%)")).count();
+    assert!(shown > 0, "{screen}");
+    assert!(
+        screen.contains(&format!("+{} more", 20 - shown)),
+        "{screen}"
+    );
 }
 
 #[test]

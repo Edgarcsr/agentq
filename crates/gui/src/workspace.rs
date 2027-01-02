@@ -201,6 +201,35 @@ fn kind_icon(kind: Kind) -> impl IntoElement {
         .flex_shrink_0()
 }
 
+/// The icon of a language in its own colours, or a plain file of code for the
+/// ones that have none.
+fn language_icon(language: Language, pal: Pal) -> AnyElement {
+    let file = match language {
+        Language::JavaScriptTypeScript => "typescript",
+        Language::Python => "python",
+        Language::Java => "java",
+        Language::Go => "go",
+        Language::CSharp => "csharp",
+        Language::Dockerfile => "docker",
+        Language::Kotlin => "kotlin",
+        Language::Php => "php",
+        Language::Ruby => "ruby",
+        Language::Rust => "rust",
+        Language::Swift => "swift",
+        _ => {
+            return Icon::new(Lucide::FileCode)
+                .size(px(18.))
+                .flex_shrink_0()
+                .text_color(pal.muted)
+                .into_any_element();
+        }
+    };
+    img(format!("icons/{file}.svg"))
+        .size(px(18.))
+        .flex_shrink_0()
+        .into_any_element()
+}
+
 fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> gpui_kit::AnyView + 'static {
     move |window, cx| Tooltip::new(text.clone()).build(window, cx)
 }
@@ -404,11 +433,9 @@ fn languages_block(languages: &[(Language, usize)], narrow: bool, pal: Pal) -> A
 
     let rows = languages.iter().map(|(language, count)| {
         let analyzed = is_analyzed(*language);
-        let (name, icon) = match language {
-            Language::JavaScriptTypeScript => ("JavaScript / TypeScript", "typescript"),
-            Language::Python => ("Python", "python"),
-            Language::Java => ("Java", "java"),
-            Language::Go => ("Go", "go"),
+        let name = match language {
+            Language::JavaScriptTypeScript => "JavaScript / TypeScript",
+            _ => language.label(),
         };
         let share = *count as f32 / total as f32;
         let tag = if analyzed {
@@ -443,11 +470,7 @@ fn languages_block(languages: &[(Language, usize)], narrow: bool, pal: Pal) -> A
             .border_b_1()
             .border_color(pal.border)
             .text_sm()
-            .child(
-                img(format!("icons/{icon}.svg"))
-                    .size(px(18.))
-                    .flex_shrink_0(),
-            )
+            .child(language_icon(*language, pal))
             .child(
                 div()
                     .w(px(if narrow { 120. } else { 180. }))

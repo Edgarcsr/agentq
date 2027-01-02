@@ -5,8 +5,8 @@ use tree_sitter::{Parser, Tree};
 /// Parses `source` with the tree-sitter grammar for `language`.
 ///
 /// `path` selects between the JavaScript, TypeScript and TSX grammars, which
-/// all map to [`Language::JavaScriptTypeScript`]. Returns `None` when the
-/// parser gives up.
+/// all map to [`Language::JavaScriptTypeScript`]. Returns `None` when there is
+/// no grammar for `language` or the parser gives up.
 pub fn parse(language: Language, path: &Path, source: &str) -> Option<Tree> {
     let mut parser = Parser::new();
     match language {
@@ -25,6 +25,7 @@ pub fn parse(language: Language, path: &Path, source: &str) -> Option<Tree> {
             .set_language(&tree_sitter_java::LANGUAGE.into())
             .ok()?,
         Language::Go => parser.set_language(&tree_sitter_go::LANGUAGE.into()).ok()?,
+        _ => return None,
     }
     parser.parse(source, None)
 }

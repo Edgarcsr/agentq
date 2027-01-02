@@ -18,10 +18,12 @@ pub fn render(report: &Report) -> String {
     .unwrap();
 
     writeln!(out, "{}", t.report_files).unwrap();
+    let labels = summary.languages.keys().map(|label| label.chars().count());
+    let width = labels.max().unwrap_or(0).max(8);
     for (path, language) in report.files {
         writeln!(
             out,
-            "{:<8} {:>5.1}%  {}",
+            "{:<width$} {:>5.1}%  {}",
             language.label(),
             summary.languages[language.label()].percent,
             path.display()
@@ -36,15 +38,19 @@ pub fn render(report: &Report) -> String {
     }
     writeln!(
         out,
-        "\n{}\n",
+        "\n{}",
         fill(
             t.report_files_detected,
             &[("n", &report.files.len()), ("root", &report.root)]
         )
     )
     .unwrap();
+    let not_analyzed = summary.not_analyzed();
+    if !not_analyzed.is_empty() {
+        writeln!(out, "{}: {not_analyzed}", t.report_not_analyzed).unwrap();
+    }
 
-    writeln!(out, "{}", t.report_summary).unwrap();
+    writeln!(out, "\n{}", t.report_summary).unwrap();
     writeln!(
         out,
         "  {}",
@@ -145,6 +151,7 @@ pub fn render(report: &Report) -> String {
 mod tests {
     use super::super::fixtures;
     use super::*;
+    use crate::detect::Language;
     use crate::finding::{Confidence, Purpose};
     use crate::i18n::Lang;
 
@@ -159,6 +166,32 @@ mod tests {
         assert!(text.contains("Replace with: ML-KEM (CRYSTALS-Kyber)"));
         // The urgent finding comes before the safe one.
         assert!(text.find("src/b.ts:7:5").unwrap() < text.find("src/a.js:10:5").unwrap());
+    }
+
+    #[test]
+    fn languages_that_were_only_listed_are_named() {
+        let mut files = fixtures::files();
+        files.push(("App.m".into(), Language::ObjectiveC));
+        let mut report = fixtures::report(&files);
+        let text = render(&report);
+        assert!(
+            text.contains(
+                "5 file(s) detected in project\n\
+                 Languages listed but not analyzed yet: Go (1), Objective-C (1)\n\n\
+                 Summary\n"
+            ),
+            "{text}"
+        );
+        // The longest name sets the width of its column.
+        assert!(text.contains("Objective-C  20.0%  App.m\n"), "{text}");
+        assert!(text.contains("JS/TS        40.0%  src/a.js\n"), "{text}");
+
+        report.files = &files[..2];
+        let text = render(&report);
+        assert!(
+            text.contains("2 file(s) detected in project\n\nSummary\n"),
+            "{text}"
+        );
     }
 
     #[test]

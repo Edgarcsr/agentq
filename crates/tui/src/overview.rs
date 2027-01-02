@@ -2,6 +2,8 @@
 
 use super::app::App;
 use super::ui::{BAR, BORDER, DIM, FG, MUTED, badge, panel, urgency_color};
+use engine::analysis::is_analyzed;
+use engine::i18n::fill;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -231,17 +233,40 @@ fn render_languages(frame: &mut Frame, area: Rect, app: &App) {
     let inner = block.inner(area);
     let languages = app.languages();
     let total: usize = languages.iter().map(|(_, count)| *count).sum();
-    let bar_width = usize::from(inner.width).saturating_sub(8 + 12);
+    // When they do not all fit, the last line says how many were left out.
+    let rows = usize::from(inner.height);
+    let shown = if languages.len() > rows {
+        rows.saturating_sub(1)
+    } else {
+        languages.len()
+    };
+    let name_width = languages[..shown]
+        .iter()
+        .map(|(language, _)| language.label().chars().count() + 1)
+        .max()
+        .unwrap_or(0)
+        .max(8);
+    let bar_width = usize::from(inner.width).saturating_sub(name_width + 12);
 
-    let lines: Vec<Line> = if languages.is_empty() {
+    let mut lines: Vec<Line> = if languages.is_empty() {
         empty(t.ov_no_sources)
     } else {
-        languages
+        languages[..shown]
             .iter()
-            .map(|(label, count)| {
+            .map(|(language, count)| {
                 let percent = *count as f64 * 100.0 / total as f64;
-                let mut spans = vec![Span::styled(format!("{label:<8}"), Style::new().fg(FG))];
-                spans.extend(track(*count, total, bar_width, BAR));
+                let mut spans = vec![Span::styled(
+                    format!("{:<name_width$}", language.label()),
+                    Style::new().fg(FG),
+                )];
+                if is_analyzed(*language) {
+                    spans.extend(track(*count, total, bar_width, BAR));
+                } else {
+                    spans.push(Span::styled(
+                        format!("{:<bar_width$}", t.ov_not_analyzed),
+                        Style::new().fg(MUTED),
+                    ));
+                }
                 spans.push(Span::styled(
                     format!(" {count} ({percent:.0}%)"),
                     Style::new().fg(MUTED),
@@ -250,6 +275,10 @@ fn render_languages(frame: &mut Frame, area: Rect, app: &App) {
             })
             .collect()
     };
+    if shown < languages.len() {
+        let hidden = languages.len() - shown;
+        lines.extend(empty(&fill(t.ov_more_languages, &[("n", &hidden)])));
+    }
     frame.render_widget(Paragraph::new(lines).block(block), area);
 }
 

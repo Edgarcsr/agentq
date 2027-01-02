@@ -6,6 +6,7 @@ mod markdown;
 mod sarif;
 mod text;
 
+use crate::analysis::is_analyzed;
 use crate::assess::{Assessment, Recommendation, Replacements, Urgency};
 use crate::detect::Language;
 use crate::finding::{Finding, NistStatus};
@@ -58,6 +59,22 @@ pub struct Summary {
 pub struct LanguageShare {
     pub files: usize,
     pub percent: f64,
+    /// Whether the files were analyzed, or only listed.
+    pub analyzed: bool,
+}
+
+impl Summary {
+    /// The languages whose files were only listed, as "Go (1), Rust (3)".
+    /// Empty when there are none.
+    fn not_analyzed(&self) -> String {
+        let listed: Vec<String> = self
+            .languages
+            .iter()
+            .filter(|(_, share)| !share.analyzed)
+            .map(|(label, share)| format!("{label} ({})", share.files))
+            .collect();
+        listed.join(", ")
+    }
 }
 
 impl Report<'_> {
@@ -92,6 +109,7 @@ impl Report<'_> {
                 .or_insert(LanguageShare {
                     files: 0,
                     percent: 0.0,
+                    analyzed: is_analyzed(*language),
                 })
                 .files += 1;
         }
@@ -279,6 +297,8 @@ mod tests {
         assert_eq!(summary.languages["JS/TS"].files, 2);
         assert_eq!(summary.languages["JS/TS"].percent, 50.0);
         assert_eq!(summary.languages["Go"].percent, 25.0);
+        assert!(summary.languages["JS/TS"].analyzed);
+        assert!(!summary.languages["Go"].analyzed);
     }
 
     #[test]

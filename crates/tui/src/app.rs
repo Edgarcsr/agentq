@@ -2,6 +2,7 @@
 
 use engine::analysis::Analysis;
 use engine::assess::{Assessment, Urgency, relocalize};
+use engine::detect::Language;
 use engine::finding::{Confidence, NistStatus};
 use engine::i18n::{Lang, fill};
 use engine::knowledge::KnowledgeBase;
@@ -9,7 +10,7 @@ use engine::report::sort_most_urgent_first;
 use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::ListState;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use store::snapshot::{Snapshot, Trigger};
 
@@ -91,7 +92,7 @@ pub struct App {
     /// Filled in by the renderer on every frame.
     pub areas: Areas,
     /// Files per language, most files first.
-    languages: Vec<(String, usize)>,
+    languages: Vec<(Language, usize)>,
     pub show_help: bool,
     pub should_quit: bool,
     /// One-line message about the last action, cleared on the next key.
@@ -162,11 +163,7 @@ impl App {
             saved_in,
         );
         app.file_count = snapshot.summary.files;
-        app.languages = snapshot
-            .languages
-            .iter()
-            .map(|(language, files)| (language.label().to_string(), *files))
-            .collect();
+        app.languages = snapshot.languages;
         app.saved = Some((snapshot.taken_at, snapshot.trigger));
         app.set_lang(lang);
         app
@@ -273,7 +270,7 @@ impl App {
     }
 
     /// Files per language, most files first.
-    pub fn languages(&self) -> &[(String, usize)] {
+    pub fn languages(&self) -> &[(Language, usize)] {
         &self.languages
     }
 
@@ -462,16 +459,13 @@ impl Tab {
     }
 }
 
-fn language_counts(analysis: &Analysis) -> Vec<(String, usize)> {
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+fn language_counts(analysis: &Analysis) -> Vec<(Language, usize)> {
+    let mut counts: HashMap<Language, usize> = HashMap::new();
     for (_, language) in &analysis.files {
-        *counts.entry(language.label()).or_default() += 1;
+        *counts.entry(*language).or_default() += 1;
     }
-    let mut ranked: Vec<(String, usize)> = counts
-        .into_iter()
-        .map(|(label, count)| (label.to_string(), count))
-        .collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut ranked: Vec<(Language, usize)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.label().cmp(b.0.label())));
     ranked
 }
 
@@ -679,9 +673,9 @@ mod tests {
         assert_eq!(
             app.languages(),
             [
-                ("JS/TS".to_string(), 2),
-                ("Go".to_string(), 1),
-                ("Python".to_string(), 1)
+                (Language::JavaScriptTypeScript, 2),
+                (Language::Go, 1),
+                (Language::Python, 1)
             ]
         );
         app.handle_key(KeyCode::Char('s'));

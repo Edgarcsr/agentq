@@ -25,7 +25,7 @@ Detection is done on the syntax tree (tree-sitter), following imports, aliases, 
 - A project has a status: pending (not scanned yet), running (scan in progress) or done.
 
 ## Capabilities and Constraints
-- JavaScript, TypeScript, Python and Java are analyzed; Go files are listed but not analyzed yet. The UI must not imply coverage that does not exist.
+- JavaScript, TypeScript, Python and Java are analyzed; files in about 200 other languages (Go, C/C++, C#, Rust...) are listed but not analyzed yet. The UI must not imply coverage that does not exist.
 - NIST status: acceptable, deprecated, legacy use, disallowed, not approved. Threat: Shor, Grover, classical weakness, none. The status is NIST policy, not quantum risk: RSA is acceptable and still broken by Shor. Urgency: high, medium, low, none. Confidence: low, medium, high, rated apart for the detection and for the purpose (empty when the purpose is unknown).
 - The years of Mosca's inequality are saved in `~/.agentq/config.toml` and used by the CLI, the TUI, the GUI and the MCP server. Flags (CLI and TUI) and MCP arguments override them for one run or call; no screen edits them yet.
 - Uses listed for manual review appear in the text, JSON, Markdown and SARIF reports, not in the TUI, the GUI or the CBOM.

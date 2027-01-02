@@ -298,6 +298,7 @@ texts! {
     report_files: "Files", "Arquivos";
     report_manifests: "Dependency manifests", "Manifestos de dependências";
     report_files_detected: "{n} file(s) detected in {root}", "{n} arquivo(s) detectado(s) em {root}";
+    report_not_analyzed: "Languages listed but not analyzed yet", "Linguagens listadas, mas ainda não analisadas";
     report_summary: "Summary", "Resumo";
     report_uses_found: "{n} cryptographic use(s) found", "{n} uso(s) de criptografia encontrado(s)";
     report_need_urgent: "{n} need urgent attention", "{n} precisam de atenção urgente";
@@ -403,7 +404,7 @@ texts! {
 
     // --- terminal interface: overview ---
     ov_files: "Files", "Arquivos";
-    ov_scanned: "scanned", "analisados";
+    ov_scanned: "scanned", "escaneados";
     ov_not_allowed: "Not allowed", "Não permitidos";
     ov_disallowed_or_not_approved: "disallowed or not approved", "proibidos ou não aprovados";
     ov_phasing_out: "Phasing out", "Em desuso";
@@ -414,6 +415,8 @@ texts! {
     ov_top_algorithms: "Top algorithms", "Algoritmos mais usados";
     ov_review_first: "Review first", "Revisar primeiro";
     ov_languages: "Languages", "Linguagens";
+    ov_not_analyzed: "not analyzed", "não analisada";
+    ov_more_languages: "+{n} more", "+{n} outras";
     ov_none_to_show: "No cryptographic use to show.", "Nenhum uso de criptografia para mostrar.";
     ov_nothing: "Nothing to show.", "Nada para mostrar.";
     ov_no_sources: "No source files found.", "Nenhum arquivo-fonte encontrado.";
@@ -598,6 +601,7 @@ mod tests {
             (EN.footer_status, PT_BR.footer_status),
             (EN.footer_filters, PT_BR.footer_filters),
             (EN.status_rescanned, PT_BR.status_rescanned),
+            (EN.ov_more_languages, PT_BR.ov_more_languages),
             (EN.sched_added, PT_BR.sched_added),
             (EN.sched_ran, PT_BR.sched_ran),
             (EN.sched_skipped, PT_BR.sched_skipped),

@@ -17,7 +17,7 @@ fn analyzer_for(language: Language) -> Option<&'static dyn Analyzer> {
         Language::JavaScriptTypeScript => Some(&JavaScriptAnalyzer),
         Language::Python => Some(&PythonAnalyzer),
         Language::Java => Some(&JavaAnalyzer),
-        Language::Go => None,
+        _ => None,
     }
 }
 
@@ -59,7 +59,7 @@ pub fn analyze_manifests(manifests: &[PathBuf]) -> Vec<Finding> {
 
 /// Everything found in one directory, before any filtering.
 pub struct Analysis {
-    /// Source files of supported languages, sorted by path.
+    /// Source files in the recognized languages, sorted by path.
     pub files: Vec<(PathBuf, Language)>,
     /// Dependency manifests and lockfiles that were read, sorted by path.
     pub manifests: Vec<PathBuf>,
@@ -71,7 +71,7 @@ pub struct Analysis {
     pub unassessed: Vec<Finding>,
 }
 
-/// Scans `root`, analyzes every supported file and assesses the findings,
+/// Scans `root`, analyzes the files it can and assesses the findings,
 /// writing the advice in `lang`.
 ///
 /// The urgency comes from the default [`Mosca`] years, whatever the user saved,
@@ -120,9 +120,14 @@ mod language_tests {
 
     #[test]
     fn javascript_typescript_python_and_java_are_analyzed_for_now() {
-        assert!(is_analyzed(Language::JavaScriptTypeScript));
-        assert!(is_analyzed(Language::Python));
-        assert!(is_analyzed(Language::Java));
-        assert!(!is_analyzed(Language::Go));
+        let analyzed = Language::ALL.iter().filter(|l| is_analyzed(**l));
+        assert_eq!(
+            analyzed.collect::<Vec<_>>(),
+            [
+                &Language::Python,
+                &Language::Java,
+                &Language::JavaScriptTypeScript
+            ]
+        );
     }
 }

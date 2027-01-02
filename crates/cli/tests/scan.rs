@@ -110,6 +110,28 @@ fn percentage_is_the_share_of_files_per_language() {
 }
 
 #[test]
+fn says_which_languages_were_not_analyzed() {
+    let run = |args: &[&str]| -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_agentq"))
+            .env("AGENTQ_HOME", "/nonexistent/agentq-tests")
+            .arg(fixture("mixed_languages"))
+            .args(["--lang", "en"])
+            .args(args)
+            .output()
+            .expect("failed to run agentq");
+        String::from_utf8(output.stdout).expect("output is not UTF-8")
+    };
+    let note = "Languages listed but not analyzed yet";
+    assert!(run(&[]).contains(&format!("{note}: Go (1)")));
+    assert!(run(&["-f", "md"]).contains(&format!("**{note}:** Go (1)")));
+
+    let report: serde_json::Value = serde_json::from_str(&run(&["-f", "json"])).unwrap();
+    let languages = &report["summary"]["languages"];
+    assert_eq!(languages["Python"]["analyzed"], true);
+    assert_eq!(languages["Go"]["analyzed"], false);
+}
+
+#[test]
 fn recognizes_commonjs_and_module_typescript_extensions() {
     for extension in ["cjs", "mts", "cts"] {
         assert_eq!(

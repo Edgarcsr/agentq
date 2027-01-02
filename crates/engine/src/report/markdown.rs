@@ -31,6 +31,10 @@ pub fn render(report: &Report) -> String {
     writeln!(out, "# {}\n", t.md_title).unwrap();
     writeln!(out, "- **{}:** `{}`", t.md_analyzed, report.root).unwrap();
     writeln!(out, "- **{}:** {}", t.md_files_detected, summary.files).unwrap();
+    let not_analyzed = summary.not_analyzed();
+    if !not_analyzed.is_empty() {
+        writeln!(out, "- **{}:** {not_analyzed}", t.report_not_analyzed).unwrap();
+    }
     writeln!(out, "- **{}:** {}", t.md_uses_found, summary.findings).unwrap();
     writeln!(
         out,
@@ -172,6 +176,7 @@ mod tests {
         assert!(md.starts_with("# agentq report"));
         assert!(md.contains("| acceptable | 3 |"));
         assert!(md.contains("| JS/TS | 2 | 50.0% |"));
+        assert!(md.contains("- **Languages listed but not analyzed yet:** Go (1)\n"));
         assert!(
             md.contains("| high | ECDH (NIST curves) | key exchange | 256-bit | `src/b.ts:7` |")
         );

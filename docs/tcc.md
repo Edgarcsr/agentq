@@ -272,7 +272,7 @@ flowchart TD
     route -->|"JS / TS<br/>.js .jsx .mjs .cjs .ts .tsx .mts .cts"| parse
     route -->|"Python<br/>.py"| pyparse["Parser<br/>tree-sitter Python"]
     route -->|"Java<br/>.java"| jparse
-    route -->|"Go"| pending["Só listado,<br/>não analisado"]
+    route -->|"Outras linguagens"| pending["Só listado,<br/>não analisado"]
 
     subgraph jstrack ["Trilha JS/TS"]
         direction TB
@@ -592,7 +592,7 @@ O recall não conta os algoritmos que as regras Java não reconhecem ([5.2](#52-
 - Em JavaScript, a inferência por variável e por arquivo ainda depende de nomes no arquivo. Em Python, atribuições diretas, desempacotamento e aliases de `public_key()` são seguidos com invalidação por reatribuição; parâmetros, campos de objeto, transformações arbitrárias e outros arquivos não são.
 - Algoritmos fora da base só são listados à parte nas chamadas ao `node:crypto` com o nome legível no código, e a lista não aparece nas interfaces de terminal e desktop nem no CBOM. As outras regras omitem sem aviso o que não reconhecem, até algoritmos que a base tem ([5.2](#52-detecção)).
 - O modelo de urgência usa os prazos do NIST IR 8547, mas os mesmos anos para todos os usos do mesmo tipo: ignora o tempo de vida de cada dado e a exposição do sistema. Uma assinatura de firmware com validade de vinte anos recebe a mesma urgência de um token que expira em uma hora.
-- Um resultado sem achados não significa ausência de criptografia vulnerável: certificados, opções TLS que não são literais, dependências fora do npm e outras linguagens não são vistos. Na linha de comando e na interface de terminal, um projeto em Go ou um arquivo que não está em UTF-8 fica sem achados e sem aviso.
+- Um resultado sem achados não significa ausência de criptografia vulnerável: certificados, opções TLS que não são literais, dependências fora do npm e outras linguagens não são vistos. Os relatórios em texto, JSON e Markdown e as interfaces de terminal e desktop dizem quais linguagens foram só listadas, mas o SARIF e o CBOM não dizem, e um arquivo que não está em UTF-8 fica sem achados e sem aviso.
 
 ## 8. Lacunas a fechar antes da banca
 
