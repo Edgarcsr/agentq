@@ -24,6 +24,7 @@ fn app_with(assessments: Vec<engine::assess::Assessment>) -> App {
         files: fixtures::files(),
         assessments,
         unassessed: vec![],
+        unreadable: vec![],
     };
     let mut app = App::new(
         "project".into(),
@@ -225,6 +226,7 @@ fn rescan_message_appears_in_the_footer() {
         files: fixtures::files(),
         assessments: fixtures::assessments(),
         unassessed: vec![],
+        unreadable: vec![],
     });
     let screen = draw(&mut app, 140, 24);
     assert!(
@@ -310,6 +312,7 @@ fn overview_says_how_many_languages_did_not_fit() {
             .collect(),
         assessments: vec![],
         unassessed: vec![],
+        unreadable: vec![],
     });
     app.handle_key(KeyCode::Char('1'));
     let screen = draw(&mut app, 80, 24);
@@ -758,6 +761,7 @@ fn app_in(lang: Lang) -> App {
                 lang,
             ),
             unassessed: vec![],
+            unreadable: vec![],
         },
         "2026-11".into(),
         false,
@@ -921,6 +925,7 @@ fn the_rescan_status_is_translated() {
         files: fixtures::files(),
         assessments: fixtures::assessments(),
         unassessed: vec![],
+        unreadable: vec![],
     });
     // It is visible even on a terminal too narrow for the whole summary.
     assert!(draw(&mut app, 80, 24).contains("Análise refeita: 3 uso(s) em 4 arquivo(s)"));
@@ -1636,4 +1641,52 @@ fn a_scheduled_scan_of_a_folder_that_is_gone_is_skipped() {
     tui.update(msg);
     assert!(draw_tui(&mut tui, 100, 24).contains("skipped"));
     assert_eq!(tui.drain_commands(), [Cmd::LoadHistory]);
+}
+
+#[test]
+fn finding_nothing_says_what_was_not_analyzed() {
+    use store::snapshot::{Snapshot, Trigger};
+    let files = || {
+        let languages = [
+            Language::Rust,
+            Language::Rust,
+            Language::CSharp,
+            Language::Php,
+            Language::Shell,
+        ];
+        languages.map(|l| ("a".into(), l)).to_vec()
+    };
+    let analysis = || Analysis {
+        manifests: vec![],
+        files: files(),
+        assessments: vec![],
+        unassessed: vec![],
+        unreadable: vec![],
+    };
+    let path = std::path::Path::new("project");
+    let mut scanned = app_with(vec![]);
+    scanned.replace(analysis());
+    let saved = Snapshot::from_analysis(path, &analysis(), Lang::En, 1, Trigger::Manual);
+    let opened = App::from_snapshot(saved, "2026-11".into(), false, Confidence::Low, Lang::En);
+    for mut app in [scanned, opened] {
+        for tab in [Tab::Overview, Tab::Findings] {
+            app.tab = tab;
+            let screen = draw(&mut app, 160, 32);
+            assert!(
+                screen.contains("5 of 5 source file(s) not analyzed"),
+                "{screen}"
+            );
+        }
+        app.tab = Tab::Overview;
+        // Nothing is cut on a small terminal.
+        assert!(draw(&mut app, 80, 24).contains("more"));
+    }
+
+    // Everything was analyzed: there is nothing to add.
+    let mut app = app_with(vec![]);
+    app.replace(Analysis {
+        files: vec![("a.py".into(), Language::Python)],
+        ..analysis()
+    });
+    assert!(!draw(&mut app, 160, 32).contains("not analyzed"));
 }

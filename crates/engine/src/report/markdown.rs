@@ -33,7 +33,21 @@ pub fn render(report: &Report) -> String {
     writeln!(out, "- **{}:** {}", t.md_files_detected, summary.files).unwrap();
     let not_analyzed = summary.not_analyzed();
     if !not_analyzed.is_empty() {
-        writeln!(out, "- **{}:** {not_analyzed}", t.report_not_analyzed).unwrap();
+        writeln!(
+            out,
+            "- **{}:** {}",
+            t.report_not_analyzed,
+            not_analyzed.join(", ")
+        )
+        .unwrap();
+    }
+    if !report.unreadable.is_empty() {
+        let paths = report
+            .unreadable
+            .iter()
+            .map(|p| format!("`{}`", p.display()));
+        let paths: Vec<String> = paths.collect();
+        writeln!(out, "- **{}:** {}", t.report_unreadable, paths.join(", ")).unwrap();
     }
     writeln!(out, "- **{}:** {}", t.md_uses_found, summary.findings).unwrap();
     writeln!(

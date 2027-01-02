@@ -8,7 +8,8 @@ use crate::modules::java::JavaAnalyzer;
 use crate::modules::javascript::{JavaScriptAnalyzer, manifest};
 use crate::modules::python::PythonAnalyzer;
 use crate::mosca::Mosca;
-use std::fs;
+use crate::source;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// The analyzer for `language`, if one exists yet.
@@ -26,35 +27,56 @@ pub fn is_analyzed(language: Language) -> bool {
     analyzer_for(language).is_some()
 }
 
-/// Runs the analyzer of each file's language and returns all findings sorted
-/// by file, line and column. Files that are not valid UTF-8 are skipped.
-pub fn analyze_files(files: &[(PathBuf, Language)]) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = files
-        .iter()
-        .filter_map(|(path, language)| {
-            let analyzer = analyzer_for(*language)?;
-            let source = fs::read_to_string(path).ok()?;
-            Some(analyzer.analyze(path, &source))
-        })
-        .flatten()
-        .collect();
-    findings.sort_by(|a, b| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
-    findings
+/// How many files there are of each language, most files first.
+pub fn language_counts(files: &[(PathBuf, Language)]) -> Vec<(Language, usize)> {
+    let mut counts: HashMap<Language, usize> = HashMap::new();
+    for (_, language) in files {
+        *counts.entry(*language).or_default() += 1;
+    }
+    let mut ranked: Vec<(Language, usize)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.label().cmp(b.0.label())));
+    ranked
 }
 
-/// Findings for the dependencies declared in `manifests`, sorted by location.
-/// Unreadable files are skipped.
-pub fn analyze_manifests(manifests: &[PathBuf]) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = manifests
+/// Runs the analyzer of each file's language and returns all findings sorted
+/// by file, line and column. Files that cannot be read as text are skipped.
+pub fn analyze_files(files: &[(PathBuf, Language)]) -> Vec<Finding> {
+    read_files(files).0
+}
+
+/// The findings of [`analyze_files`] and the files that could not be read.
+fn read_files(files: &[(PathBuf, Language)]) -> (Vec<Finding>, Vec<PathBuf>) {
+    let analyzed = files
         .iter()
-        .filter_map(|path| {
-            let source = fs::read_to_string(path).ok()?;
-            Some(manifest::analyze(path, &source))
-        })
-        .flatten()
-        .collect();
+        .filter_map(|(path, language)| Some((path, analyzer_for(*language)?)));
+    let mut findings = Vec::new();
+    let mut unreadable = Vec::new();
+    for (path, analyzer) in analyzed {
+        match source::read(path) {
+            Some(text) => findings.extend(analyzer.analyze(path, &text)),
+            None => unreadable.push(path.clone()),
+        }
+    }
+    sort_by_location(&mut findings);
+    (findings, unreadable)
+}
+
+/// Findings for the dependencies declared in `manifests`, and the manifests
+/// that could not be read.
+fn read_manifests(manifests: &[PathBuf]) -> (Vec<Finding>, Vec<PathBuf>) {
+    let mut findings = Vec::new();
+    let mut unreadable = Vec::new();
+    for path in manifests {
+        match source::read(path) {
+            Some(text) => findings.extend(manifest::analyze(path, &text)),
+            None => unreadable.push(path.clone()),
+        }
+    }
+    (findings, unreadable)
+}
+
+fn sort_by_location(findings: &mut [Finding]) {
     findings.sort_by(|a, b| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
-    findings
 }
 
 /// Everything found in one directory, before any filtering.
@@ -69,6 +91,27 @@ pub struct Analysis {
     /// the knowledge base. They cannot be assessed, but an inventory that
     /// hides them would look more complete than it is.
     pub unassessed: Vec<Finding>,
+    /// Files in an analyzed language, and manifests, that could not be read as
+    /// text. Files in the other languages are not here: see [`is_analyzed`].
+    pub unreadable: Vec<PathBuf>,
+}
+
+impl Analysis {
+    /// How many source files could not be read.
+    pub fn unreadable_sources(&self) -> usize {
+        let unreadable = |(path, _): &&(PathBuf, Language)| self.unreadable.contains(path);
+        self.files.iter().filter(unreadable).count()
+    }
+
+    /// Whether there are source files and not one of them was analyzed, so that
+    /// finding nothing says nothing about the project.
+    pub fn nothing_analyzed(&self) -> bool {
+        !self.files.is_empty()
+            && self
+                .files
+                .iter()
+                .all(|(path, language)| !is_analyzed(*language) || self.unreadable.contains(path))
+    }
 }
 
 /// Scans `root`, analyzes the files it can and assesses the findings,
@@ -97,9 +140,12 @@ pub fn analyze_directory_using(
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut manifests = scan_manifests_with(root, include_tests);
     manifests.sort();
-    let mut findings = analyze_files(&files);
-    findings.extend(analyze_manifests(&manifests));
-    findings.sort_by(|a, b| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
+    let (mut findings, mut unreadable) = read_files(&files);
+    let (declared, unreadable_manifests) = read_manifests(&manifests);
+    manifests.retain(|path| !unreadable_manifests.contains(path));
+    findings.extend(declared);
+    sort_by_location(&mut findings);
+    unreadable.extend(unreadable_manifests);
     let knowledge = KnowledgeBase::embedded();
     let assessments = assess_all_with(&findings, knowledge, lang, mosca);
     let unassessed = findings
@@ -111,6 +157,7 @@ pub fn analyze_directory_using(
         manifests,
         assessments,
         unassessed,
+        unreadable,
     }
 }
 

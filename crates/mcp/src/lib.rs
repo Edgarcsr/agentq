@@ -134,6 +134,19 @@ mod tests {
     }
 
     #[test]
+    fn scan_says_what_was_not_analyzed() {
+        let dir = std::env::temp_dir().join(format!("agentq-mcp-skipped-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("main.rs"), "").unwrap();
+        std::fs::write(dir.join("video.ts"), [0x47, 0x00, 0xFF]).unwrap();
+        let result = call("scan", json!({ "path": dir }));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let report: Value = serde_json::from_str(text(&result)).unwrap();
+        assert_eq!(report["summary"]["languages"]["Rust"]["analyzed"], false);
+        assert_eq!(report["unreadable"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
     fn scan_takes_the_mosca_years() {
         let arguments = json!({
             "path": fixture("node_crypto"),

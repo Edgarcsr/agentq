@@ -245,7 +245,19 @@ pub fn render(report: &Report) -> String {
     let project = std::path::Path::new(root)
         .file_name()
         .map_or_else(|| root.to_string(), |n| n.to_string_lossy().into_owned());
-    let document = json!({
+    let mut properties =
+        vec![json!({ "name": "agentq:knowledgeBase", "value": report.knowledge_version })];
+    let not_analyzed = report.summary().not_analyzed();
+    properties.extend(
+        not_analyzed
+            .iter()
+            .map(|language| json!({ "name": "agentq:notAnalyzed", "value": language })),
+    );
+    properties.extend(report.unreadable.iter().map(|path| {
+        let path = path.strip_prefix(root).unwrap_or(path).to_string_lossy();
+        json!({ "name": "agentq:unreadable", "value": path })
+    }));
+    let mut document = json!({
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         "serialNumber": format!("urn:uuid:{}", uuid()),
@@ -258,11 +270,16 @@ pub fn render(report: &Report) -> String {
                 "version": env!("CARGO_PKG_VERSION"),
             }] },
             "component": { "type": "application", "name": project, "bom-ref": "project" },
-            "properties": [{ "name": "agentq:knowledgeBase", "value": report.knowledge_version }],
+            "properties": properties,
         },
         "components": components,
         "dependencies": [{ "ref": "project", "dependsOn": refs }],
     });
+    // An inventory that leaves files out must not pass for a complete one.
+    if !not_analyzed.is_empty() || !report.unreadable.is_empty() {
+        document["compositions"] =
+            json!([{ "aggregate": "incomplete", "assemblies": ["project"] }]);
+    }
     serde_json::to_string_pretty(&document).expect("CBOM is serializable")
 }
 

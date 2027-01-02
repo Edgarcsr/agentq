@@ -9,7 +9,7 @@
 
 use crate::config::Settings;
 use crate::recents::Summary;
-use engine::analysis::Analysis;
+use engine::analysis::{Analysis, language_counts};
 use engine::assess::Assessment;
 use engine::detect::Language;
 use engine::i18n::Lang;
@@ -92,14 +92,6 @@ impl Snapshot {
         taken_at: u64,
         trigger: Trigger,
     ) -> Snapshot {
-        let mut languages: Vec<(Language, usize)> = Vec::new();
-        for (_, language) in &analysis.files {
-            match languages.iter_mut().find(|(l, _)| l == language) {
-                Some((_, n)) => *n += 1,
-                None => languages.push((*language, 1)),
-            }
-        }
-        languages.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
         let mut findings = analysis.assessments.clone();
         findings.sort_by(|a, b| {
             b.urgency.cmp(&a.urgency).then_with(|| {
@@ -112,7 +104,7 @@ impl Snapshot {
             trigger: Some(trigger),
             lang: lang.code().to_string(),
             summary: Summary::from_analysis(analysis),
-            languages,
+            languages: language_counts(&analysis.files),
             findings,
         }
     }

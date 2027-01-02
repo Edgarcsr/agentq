@@ -377,7 +377,7 @@ Dois ajustes de contexto: um hash fraco usado em HMAC ou em derivação de chave
 
 ### 5.5 Relatórios e interface
 
-Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. Para integração contínua e auditoria, há também SARIF 2.1.0 e CBOM (CycloneDX 1.6), e `--fail-on` faz o comando terminar com status 3 a partir de uma urgência escolhida. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal. Há ainda um aplicativo desktop (GPUI), num crate à parte, sobre a mesma análise.
+Texto, JSON e Markdown, com o mais urgente primeiro, em inglês ou português do Brasil. Para integração contínua e auditoria, há também SARIF 2.1.0 e CBOM (CycloneDX 1.6), e `--fail-on` faz o comando terminar com status 3 a partir de uma urgência escolhida, ou com status 4 quando há arquivos de código mas nenhum pôde ser analisado. A interface de terminal (`--tui`, feita com [ratatui](https://ratatui.rs)) tem um menu, um navegador de pastas, uma visão geral e a lista de achados com os detalhes de cada um. Ela segue a arquitetura do [Bubble Tea](https://github.com/charmbracelet/bubbletea): um modelo, mensagens, um `update` e um `render` que só desenha, o que deixa a lógica testável sem terminal. Há ainda um aplicativo desktop (GPUI), num crate à parte, sobre a mesma análise.
 
 ### 5.5.1 Servidor MCP
 
@@ -592,7 +592,7 @@ O recall não conta os algoritmos que as regras Java não reconhecem ([5.2](#52-
 - Em JavaScript, a inferência por variável e por arquivo ainda depende de nomes no arquivo. Em Python, atribuições diretas, desempacotamento e aliases de `public_key()` são seguidos com invalidação por reatribuição; parâmetros, campos de objeto, transformações arbitrárias e outros arquivos não são.
 - Algoritmos fora da base só são listados à parte nas chamadas ao `node:crypto` com o nome legível no código, e a lista não aparece nas interfaces de terminal e desktop nem no CBOM. As outras regras omitem sem aviso o que não reconhecem, até algoritmos que a base tem ([5.2](#52-detecção)).
 - O modelo de urgência usa os prazos do NIST IR 8547, mas os mesmos anos para todos os usos do mesmo tipo: ignora o tempo de vida de cada dado e a exposição do sistema. Uma assinatura de firmware com validade de vinte anos recebe a mesma urgência de um token que expira em uma hora.
-- Um resultado sem achados não significa ausência de criptografia vulnerável: certificados, opções TLS que não são literais, dependências fora do npm e outras linguagens não são vistos. Os relatórios em texto, JSON e Markdown e as interfaces de terminal e desktop dizem quais linguagens foram só listadas, mas o SARIF e o CBOM não dizem, e um arquivo que não está em UTF-8 fica sem achados e sem aviso.
+- Um resultado sem achados não significa ausência de criptografia vulnerável: certificados, opções TLS que não são literais, dependências fora do npm e outras linguagens não são vistos. Todos os formatos de relatório e as interfaces de terminal e desktop dizem quais linguagens foram só listadas. Os arquivos são lidos em UTF-8, UTF-16 (com marca de ordem de bytes) ou Latin-1, e os que não são texto aparecem como ilegíveis.
 
 ## 8. Lacunas a fechar antes da banca
 

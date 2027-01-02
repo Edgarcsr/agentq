@@ -8,7 +8,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Paragraph, Wrap};
 use std::path::Path;
 
 /// Width of the badge column plus the spaces around a bar.
@@ -148,7 +148,13 @@ fn render_urgency(frame: &mut Frame, area: Rect, app: &mut App) {
     }
 
     let lines: Vec<Line> = if total == 0 {
-        empty(t.ov_none_to_show)
+        let mut lines = empty(t.ov_none_to_show);
+        if app.hidden() == 0
+            && let Some(note) = app.not_analyzed()
+        {
+            lines.extend(empty(&note));
+        }
+        lines
     } else {
         counts
             .iter()
@@ -167,7 +173,8 @@ fn render_urgency(frame: &mut Frame, area: Rect, app: &mut App) {
             })
             .collect()
     };
-    frame.render_widget(Paragraph::new(lines).block(block), area);
+    let text = Paragraph::new(lines).wrap(Wrap { trim: false });
+    frame.render_widget(text.block(block), area);
 }
 
 fn render_algorithms(frame: &mut Frame, area: Rect, app: &App) {

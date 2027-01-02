@@ -1,6 +1,6 @@
 //! State of the terminal interface, independent of how it is drawn.
 
-use engine::analysis::Analysis;
+use engine::analysis::{Analysis, language_counts};
 use engine::assess::{Assessment, Urgency, relocalize};
 use engine::detect::Language;
 use engine::finding::{Confidence, NistStatus};
@@ -10,7 +10,7 @@ use engine::report::sort_most_urgent_first;
 use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::ListState;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use store::snapshot::{Snapshot, Trigger};
 
@@ -93,6 +93,8 @@ pub struct App {
     pub areas: Areas,
     /// Files per language, most files first.
     languages: Vec<(Language, usize)>,
+    /// Source files that could not be read as text.
+    unreadable: usize,
     pub show_help: bool,
     pub should_quit: bool,
     /// One-line message about the last action, cleared on the next key.
@@ -118,7 +120,8 @@ impl App {
         App {
             root,
             file_count: analysis.files.len(),
-            languages: language_counts(&analysis),
+            languages: language_counts(&analysis.files),
+            unreadable: analysis.unreadable_sources(),
             tab: Tab::Overview,
             lang,
             areas: Areas::default(),
@@ -153,6 +156,7 @@ impl App {
             files: Vec::new(),
             assessments: snapshot.findings,
             unassessed: Vec::new(),
+            unreadable: Vec::new(),
         };
         let mut app = App::new(
             snapshot.path.display().to_string(),
@@ -164,6 +168,7 @@ impl App {
         );
         app.file_count = snapshot.summary.files;
         app.languages = snapshot.languages;
+        app.unreadable = snapshot.summary.unreadable;
         app.saved = Some((snapshot.taken_at, snapshot.trigger));
         app.set_lang(lang);
         app
@@ -173,7 +178,8 @@ impl App {
     pub fn replace(&mut self, analysis: Analysis) {
         self.saved = None;
         self.file_count = analysis.files.len();
-        self.languages = language_counts(&analysis);
+        self.languages = language_counts(&analysis.files);
+        self.unreadable = analysis.unreadable_sources();
         self.all = analysis.assessments;
         self.clamp_selection();
         self.detail_scroll = 0;
@@ -272,6 +278,11 @@ impl App {
     /// Files per language, most files first.
     pub fn languages(&self) -> &[(Language, usize)] {
         &self.languages
+    }
+
+    /// Which source files were not analyzed, in one line, if any.
+    pub fn not_analyzed(&self) -> Option<String> {
+        self.lang.not_analyzed(&self.languages, self.unreadable)
     }
 
     /// Number of findings hidden by the filters.
@@ -459,16 +470,6 @@ impl Tab {
     }
 }
 
-fn language_counts(analysis: &Analysis) -> Vec<(Language, usize)> {
-    let mut counts: HashMap<Language, usize> = HashMap::new();
-    for (_, language) in &analysis.files {
-        *counts.entry(*language).or_default() += 1;
-    }
-    let mut ranked: Vec<(Language, usize)> = counts.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.label().cmp(b.0.label())));
-    ranked
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,6 +481,7 @@ mod tests {
             files: fixtures::files(),
             assessments: fixtures::assessments(),
             unassessed: vec![],
+            unreadable: vec![],
         };
         let mut app = App::new(
             "project".into(),
@@ -605,6 +607,7 @@ mod tests {
             files: fixtures::files(),
             assessments: vec![],
             unassessed: vec![],
+            unreadable: vec![],
         });
         assert!(app.hide_safe);
         assert_eq!(app.selected, 0);
@@ -619,6 +622,7 @@ mod tests {
             files: fixtures::files(),
             assessments: fixtures::assessments(),
             unassessed: vec![],
+            unreadable: vec![],
         };
         let mut app = App::new(
             "project".into(),

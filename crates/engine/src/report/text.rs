@@ -47,7 +47,19 @@ pub fn render(report: &Report) -> String {
     .unwrap();
     let not_analyzed = summary.not_analyzed();
     if !not_analyzed.is_empty() {
-        writeln!(out, "{}: {not_analyzed}", t.report_not_analyzed).unwrap();
+        writeln!(
+            out,
+            "{}: {}",
+            t.report_not_analyzed,
+            not_analyzed.join(", ")
+        )
+        .unwrap();
+    }
+    if !report.unreadable.is_empty() {
+        writeln!(out, "\n{}", t.report_unreadable).unwrap();
+        for path in report.unreadable {
+            writeln!(out, "  {}", path.display()).unwrap();
+        }
     }
 
     writeln!(out, "\n{}", t.report_summary).unwrap();
@@ -279,6 +291,7 @@ mod tests {
             knowledge_version: "t".into(),
             lang: crate::i18n::Lang::En,
             unassessed: &[],
+            unreadable: &[],
         };
         let text = render(&report);
         assert!(text.contains("0 cryptographic use(s) found"));

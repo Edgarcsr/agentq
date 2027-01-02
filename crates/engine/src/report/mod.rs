@@ -36,6 +36,8 @@ pub struct Report<'a> {
     pub assessments: Vec<Assessment>,
     /// Uses whose algorithm is not in the knowledge base, sorted by location.
     pub unassessed: &'a [Finding],
+    /// Files that should have been analyzed but could not be read as text.
+    pub unreadable: &'a [PathBuf],
     pub knowledge_version: String,
     /// Language of the labels and of the advice.
     pub lang: Lang,
@@ -48,6 +50,8 @@ pub struct Summary {
     pub findings: usize,
     /// Uses of algorithms that are not in the knowledge base.
     pub unassessed: usize,
+    /// Files that could not be read as text.
+    pub unreadable: usize,
     pub by_nist_status: BTreeMap<String, usize>,
     pub by_urgency: BTreeMap<String, usize>,
     pub by_algorithm: BTreeMap<String, usize>,
@@ -64,16 +68,20 @@ pub struct LanguageShare {
 }
 
 impl Summary {
-    /// The languages whose files were only listed, as "Go (1), Rust (3)".
-    /// Empty when there are none.
-    fn not_analyzed(&self) -> String {
-        let listed: Vec<String> = self
+    /// The languages whose files were only listed, most files first, each as
+    /// "Rust (3)".
+    fn not_analyzed(&self) -> Vec<String> {
+        let mut listed: Vec<_> = self
             .languages
             .iter()
             .filter(|(_, share)| !share.analyzed)
-            .map(|(label, share)| format!("{label} ({})", share.files))
             .collect();
-        listed.join(", ")
+        // Stable, so languages with as many files stay in alphabetical order.
+        listed.sort_by_key(|(_, share)| std::cmp::Reverse(share.files));
+        listed
+            .iter()
+            .map(|(label, share)| format!("{label} ({})", share.files))
+            .collect()
     }
 }
 
@@ -83,6 +91,7 @@ impl Report<'_> {
             files: self.files.len(),
             findings: self.assessments.len(),
             unassessed: self.unassessed.len(),
+            unreadable: self.unreadable.len(),
             by_nist_status: BTreeMap::new(),
             by_urgency: BTreeMap::new(),
             by_algorithm: BTreeMap::new(),
@@ -276,6 +285,7 @@ pub mod fixtures {
             knowledge_version: KnowledgeBase::embedded().version.clone(),
             lang: Lang::En,
             unassessed: &[],
+            unreadable: &[],
         }
     }
 }
@@ -311,5 +321,58 @@ mod tests {
             .map(|a| (a.finding.algorithm.as_str(), a.finding.line))
             .collect();
         assert_eq!(order, [("ecdsa", 3), ("ecdh", 7), ("sha2-256", 10)]);
+    }
+
+    #[test]
+    fn every_format_says_what_was_not_analyzed() {
+        const FORMATS: [Format; 5] = [
+            Format::Text,
+            Format::Json,
+            Format::Markdown,
+            Format::Sarif,
+            Format::Cbom,
+        ];
+        let mut files = fixtures::files();
+        files.push(("a.rs".into(), Language::Rust));
+        files.push(("b.rs".into(), Language::Rust));
+        let unreadable = [PathBuf::from("project/video.ts")];
+        let mut report = fixtures::report(&files);
+        report.unreadable = &unreadable;
+        for format in FORMATS {
+            let text = render(&report, format);
+            assert!(text.contains("video.ts"), "{format:?}: {text}");
+            assert!(text.contains("Rust"), "{format:?}: {text}");
+            if format != Format::Json {
+                // The language with most files comes first.
+                assert!(text.find("Rust (2)") < text.find("Go (1)"), "{text}");
+            }
+        }
+        let json = |format| -> serde_json::Value {
+            serde_json::from_str(&render(&report, format)).unwrap()
+        };
+        assert_eq!(json(Format::Json)["summary"]["unreadable"], 1);
+        let run = &json(Format::Sarif)["runs"][0];
+        let notes = &run["invocations"][0]["toolExecutionNotifications"];
+        assert_eq!(notes.as_array().unwrap().len(), 2);
+        assert_eq!(
+            notes[1]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+            "video.ts"
+        );
+        let cbom = json(Format::Cbom);
+        assert_eq!(cbom["compositions"][0]["aggregate"], "incomplete");
+
+        let analyzed = &files[..2];
+        for format in FORMATS {
+            let text = render(&fixtures::report(analyzed), format);
+            for extra in [
+                "not analyzed",
+                "could not be read",
+                "invocations",
+                "compositions",
+                "agentq:notAnalyzed",
+            ] {
+                assert!(!text.contains(extra), "{format:?} has `{extra}`: {text}");
+            }
+        }
     }
 }

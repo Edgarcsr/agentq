@@ -323,7 +323,7 @@ fn legend(color: Hsla, label: &str) -> impl IntoElement {
         .child(label.to_string())
 }
 
-fn empty(title: &'static str, text: &'static str, pal: Pal) -> AnyElement {
+fn empty(title: &'static str, text: impl Into<SharedString>, pal: Pal) -> AnyElement {
     v_flex()
         .size_full()
         .items_center()
@@ -331,7 +331,7 @@ fn empty(title: &'static str, text: &'static str, pal: Pal) -> AnyElement {
         .gap_1()
         .py_16()
         .child(div().font_semibold().child(title))
-        .child(div().text_sm().text_color(pal.muted).child(text))
+        .child(div().text_sm().text_color(pal.muted).child(text.into()))
         .into_any_element()
 }
 
@@ -1940,7 +1940,10 @@ impl Workspace {
         let narrow = main_w < 640.;
 
         // The verdict first, in plain words.
-        let verdict = if summary.total() == 0 {
+        let not_analyzed = self.lang.not_analyzed(languages, summary.unreadable);
+        let verdict = if summary.total() == 0 && not_analyzed.is_some() {
+            pal.ui.no_crypto_partial.to_string()
+        } else if summary.total() == 0 {
             pal.ui.no_crypto.to_string()
         } else if summary.disallowed + summary.not_approved > 0 {
             pal.ui
@@ -1954,9 +1957,13 @@ impl Workspace {
         } else {
             pal.ui.nothing_at_risk.to_string()
         };
-        let detail = pal
+        let mut detail = pal
             .ui
             .summary_line(summary.acceptable, summary.files, summary.urgent);
+        if let Some(note) = not_analyzed {
+            detail.push_str(" · ");
+            detail.push_str(&note);
+        }
 
         // The split between the urgency levels, as a ring.
         let slices = vec![
@@ -2166,11 +2173,19 @@ impl Workspace {
         let Some(project) = self.current() else {
             return empty(pal.ui.no_project_open, pal.ui.pick_project_first, pal);
         };
-        let Scan::Done { findings, .. } = &project.scan else {
+        let Scan::Done {
+            summary,
+            findings,
+            languages,
+        } = &project.scan
+        else {
             return running(project, pal);
         };
         if findings.is_empty() {
-            return empty(pal.ui.no_crypto, pal.ui.looks_clean, pal);
+            return match self.lang.not_analyzed(languages, summary.unreadable) {
+                Some(note) => empty(pal.ui.no_crypto_partial, note, pal),
+                None => empty(pal.ui.no_crypto, pal.ui.looks_clean, pal),
+            };
         }
         let selected = project.selected.min(findings.len() - 1);
         let stacked = main_w < 860.;

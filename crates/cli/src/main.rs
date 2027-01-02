@@ -1,8 +1,8 @@
 use clap::{Parser, ValueEnum};
-use engine::analysis::analyze_directory_using;
+use engine::analysis::{analyze_directory_using, language_counts};
 use engine::assess::Urgency;
 use engine::finding::Confidence;
-use engine::i18n::Lang;
+use engine::i18n::{Lang, fill};
 use engine::knowledge::KnowledgeBase;
 use engine::mosca::Mosca;
 use engine::report::{Format, Report, render};
@@ -39,7 +39,8 @@ struct Args {
     #[arg(long)]
     include_tests: bool,
 
-    /// Exit with status 3 when a use at least this urgent is found (for CI).
+    /// Exit with status 3 when a use at least this urgent is found, or 4 when
+    /// there are source files but none could be analyzed (for CI).
     #[arg(long, value_enum, value_name = "URGENCY")]
     fail_on: Option<UrgencyArg>,
 
@@ -190,6 +191,13 @@ fn main() -> ExitCode {
     let path = args.path.unwrap_or_else(|| PathBuf::from("."));
     let analysis = analyze_directory_using(&path, lang, args.include_tests, &mosca);
 
+    let nothing_analyzed = analysis.nothing_analyzed();
+    let skipped = lang.not_analyzed(
+        &language_counts(&analysis.files),
+        analysis.unreadable_sources(),
+    );
+    let unreadable_manifests = analysis.unreadable.len() - analysis.unreadable_sources();
+
     let min_confidence = Confidence::from(args.min_confidence);
     let mut assessments = analysis.assessments;
     assessments.retain(|assessment| assessment.finding.confidence >= min_confidence);
@@ -213,6 +221,7 @@ fn main() -> ExitCode {
         manifests: &analysis.manifests,
         assessments,
         unassessed: &analysis.unassessed,
+        unreadable: &analysis.unreadable,
         knowledge_version: knowledge.version.clone(),
         lang,
     };
@@ -227,11 +236,26 @@ fn main() -> ExitCode {
         }
         None => println!("{rendered}"),
     }
+    if args.fail_on.is_none() {
+        return ExitCode::SUCCESS;
+    }
+    // A build that passes must not hide what was never looked at.
+    if let Some(skipped) = skipped {
+        eprintln!("agentq: {skipped}");
+    }
+    if unreadable_manifests > 0 {
+        let text = lang.t().unreadable_manifests;
+        eprintln!("agentq: {}", fill(text, &[("n", &unreadable_manifests)]));
+    }
     if failing > 0 {
         eprintln!(
             "agentq: {failing} use(s) at or above the --fail-on urgency; exiting with status 3"
         );
         return ExitCode::from(3);
+    }
+    if nothing_analyzed {
+        eprintln!("agentq: {}", lang.t().nothing_analyzed);
+        return ExitCode::from(4);
     }
     ExitCode::SUCCESS
 }

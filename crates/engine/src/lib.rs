@@ -14,3 +14,4 @@ pub mod mosca;
 pub mod parse;
 pub mod purpose;
 pub mod report;
+pub mod source;

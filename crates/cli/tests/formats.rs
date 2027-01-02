@@ -119,12 +119,15 @@ fn fail_on_sets_the_exit_status_for_ci() {
     // The report is still written.
     assert!(String::from_utf8_lossy(&output.stdout).contains("agentq report"));
 
-    // Nothing to analyze: nothing to fail on.
+    // Only some files were analyzed: it passes, but says so.
+    let output = run(
+        "tests/fixtures/mixed_languages",
+        &["--fail-on", "low", "--lang", "en"],
+    );
+    assert_eq!(output.status.code(), Some(0));
     assert_eq!(
-        run("tests/fixtures/mixed_languages", &["--fail-on", "low"])
-            .status
-            .code(),
-        Some(0)
+        String::from_utf8_lossy(&output.stderr),
+        "agentq: 1 of 4 source file(s) not analyzed: Go (1)\n"
     );
     // Without the flag the exit status is 0 even with findings.
     assert_eq!(run("samples/node-shop", &[]).status.code(), Some(0));
@@ -138,4 +141,39 @@ fn fail_on_follows_the_filters() {
         &["--fail-on", "high", "--min-confidence", "high"],
     );
     assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn fail_on_does_not_pass_when_nothing_could_be_analyzed() {
+    let dir = std::env::temp_dir().join(format!("agentq-none-analyzed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    let check = |args: &[&str]| {
+        let output = run(dir.to_str().unwrap(), &[args, &["--lang", "en"]].concat());
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        (output.status.code(), stderr)
+    };
+
+    // No source files at all: there was nothing to miss.
+    write("notes.txt", "");
+    assert_eq!(check(&["--fail-on", "low"]), (Some(0), String::new()));
+
+    for name in ["a.rs", "b.rs", "c.cs", "d.sh", "e.php"] {
+        write(name, "");
+    }
+    let (code, stderr) = check(&["--fail-on", "low"]);
+    assert_eq!(code, Some(4));
+    assert!(
+        stderr.contains("5 of 5 source file(s) not analyzed: Rust (2), C# (1), PHP (1), +1 more"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("status 4"), "{stderr}");
+    // Without the flag nothing changes: the report says it.
+    assert_eq!(check(&[]), (Some(0), String::new()));
+
+    // A finding wins over what was not analyzed.
+    write("package.json", r#"{ "dependencies": { "node-rsa": "1" } }"#);
+    assert_eq!(check(&["--fail-on", "low"]).0, Some(3));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

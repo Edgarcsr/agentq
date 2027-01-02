@@ -355,7 +355,11 @@ fn render_list(frame: &mut Frame, area: Rect, app: &mut App) {
         let message = if hidden > 0 {
             fill(t.hidden_by_filters, &[("n", &hidden)])
         } else {
-            t.none_found.to_string()
+            // Nothing was found, which is not the same as nothing being there.
+            match app.not_analyzed() {
+                Some(note) => format!("{}\n{note}", t.none_found),
+                None => t.none_found.to_string(),
+            }
         };
         let text = Paragraph::new(message)
             .style(Style::new().fg(MUTED))

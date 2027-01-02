@@ -119,6 +119,31 @@ fn help(algorithm: &str, lang: Lang) -> String {
     help.join(" ")
 }
 
+/// What the scan could not look into. These are notifications about the run and
+/// not results, so code scanning does not open an alert for each one.
+fn notifications(report: &Report) -> Vec<Value> {
+    let t = report.lang.t();
+    let mut notifications = Vec::new();
+    let languages = report.summary().not_analyzed();
+    if !languages.is_empty() {
+        notifications.push(json!({
+            "level": "warning",
+            "message": { "text": format!("{}: {}", t.report_not_analyzed, languages.join(", ")) },
+        }));
+    }
+    for path in report.unreadable {
+        let uri = uri(&report.root, path);
+        notifications.push(json!({
+            "level": "warning",
+            "message": { "text": format!("{}: {uri}", t.report_unreadable) },
+            "locations": [{ "physicalLocation": {
+                "artifactLocation": { "uri": uri, "uriBaseId": "%SRCROOT%" },
+            }}],
+        }));
+    }
+    notifications
+}
+
 pub fn render(report: &Report) -> String {
     let root = report.root.as_str();
     let actionable: Vec<&Assessment> = report
@@ -222,6 +247,13 @@ pub fn render(report: &Report) -> String {
         "results": results,
         "properties": { "knowledgeBase": report.knowledge_version },
     });
+    let notifications = notifications(report);
+    if !notifications.is_empty() {
+        run["invocations"] = json!([{
+            "executionSuccessful": true,
+            "toolExecutionNotifications": notifications,
+        }]);
+    }
     if let Ok(absolute) = std::fs::canonicalize(root) {
         let mut base = format!("file://{}", absolute.display());
         if !base.ends_with('/') {

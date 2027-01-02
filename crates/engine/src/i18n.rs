@@ -4,7 +4,9 @@
 //! expanded by a macro into a struct and one constant per language, so a
 //! message that is missing in a language does not compile.
 
+use crate::analysis::is_analyzed;
 use crate::assess::{Recommendation, Replacements, Urgency};
+use crate::detect::Language;
 use crate::finding::{Confidence, Finding, NistStatus, Purpose};
 use crate::knowledge::Attack;
 use std::fmt::Display;
@@ -214,6 +216,42 @@ impl Lang {
     }
 }
 
+impl Lang {
+    /// One line on the source files that were not analyzed, naming the
+    /// languages with most files, or `None` when all of them were. `languages`
+    /// has every language of the project, most files first, and `unreadable`
+    /// is how many files in the analyzed ones could not be read.
+    pub fn not_analyzed(
+        self,
+        languages: &[(Language, usize)],
+        unreadable: usize,
+    ) -> Option<String> {
+        const NAMED: usize = 3;
+        let t = self.t();
+        let listed: Vec<_> = languages.iter().filter(|(l, _)| !is_analyzed(*l)).collect();
+        let n = unreadable + listed.iter().map(|(_, count)| count).sum::<usize>();
+        if n == 0 {
+            return None;
+        }
+        let mut list: Vec<String> = listed
+            .iter()
+            .take(NAMED)
+            .map(|(language, count)| format!("{} ({count})", language.label()))
+            .collect();
+        if listed.len() > NAMED {
+            list.push(fill(t.ov_more_languages, &[("n", &(listed.len() - NAMED))]));
+        }
+        if unreadable > 0 {
+            list.push(format!("{} ({unreadable})", t.unreadable));
+        }
+        let total: usize = languages.iter().map(|(_, count)| count).sum();
+        Some(fill(
+            t.not_analyzed_note,
+            &[("n", &n), ("total", &total), ("list", &list.join(", "))],
+        ))
+    }
+}
+
 /// Fills `{name}` placeholders in a message.
 pub fn fill(template: &str, args: &[(&str, &dyn Display)]) -> String {
     let mut text = template.to_string();
@@ -299,6 +337,12 @@ texts! {
     report_manifests: "Dependency manifests", "Manifestos de dependências";
     report_files_detected: "{n} file(s) detected in {root}", "{n} arquivo(s) detectado(s) em {root}";
     report_not_analyzed: "Languages listed but not analyzed yet", "Linguagens listadas, mas ainda não analisadas";
+    report_unreadable: "Files that could not be read as text", "Arquivos que não puderam ser lidos como texto";
+    not_analyzed_note: "{n} of {total} source file(s) not analyzed: {list}", "{n} de {total} arquivo(s) de código não analisado(s): {list}";
+    unreadable: "unreadable", "ilegível";
+    unreadable_manifests: "{n} dependency manifest(s) could not be read", "não foi possível ler {n} manifesto(s) de dependências";
+    nothing_analyzed: "no source file could be analyzed, so finding nothing proves nothing; exiting with status 4",
+        "nenhum arquivo de código pôde ser analisado, então não achar nada não prova nada; saindo com status 4";
     report_summary: "Summary", "Resumo";
     report_uses_found: "{n} cryptographic use(s) found", "{n} uso(s) de criptografia encontrado(s)";
     report_need_urgent: "{n} need urgent attention", "{n} precisam de atenção urgente";
@@ -710,5 +754,23 @@ mod tests {
         assert_eq!(Lang::PtBr.nist_status_key("legacy_use"), "uso legado");
         assert_eq!(Lang::En.nist_status_key("not_approved"), "not approved");
         assert_eq!(Lang::PtBr.nist_status_key("other"), "other");
+    }
+
+    #[test]
+    fn files_not_analyzed_are_summed_up_in_one_line() {
+        use Language::{CSharp, Go, Python, Ruby, Rust};
+        assert_eq!(Lang::En.not_analyzed(&[], 0), None);
+        assert_eq!(Lang::En.not_analyzed(&[(Python, 2)], 0), None);
+        assert_eq!(
+            Lang::En
+                .not_analyzed(&[(Rust, 9), (Python, 3), (Go, 2)], 1)
+                .as_deref(),
+            Some("12 of 14 source file(s) not analyzed: Rust (9), Go (2), unreadable (1)")
+        );
+        let many = [(Rust, 9), (Go, 2), (CSharp, 1), (Ruby, 1)];
+        assert_eq!(
+            Lang::En.not_analyzed(&many, 0).as_deref(),
+            Some("13 of 13 source file(s) not analyzed: Rust (9), Go (2), C# (1), +1 more")
+        );
     }
 }

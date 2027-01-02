@@ -20,6 +20,8 @@ pub const MAX_RECENTS: usize = 20;
 #[serde(default)]
 pub struct Summary {
     pub files: usize,
+    /// Source files that could not be read as text.
+    pub unreadable: usize,
     /// Findings by NIST status.
     pub acceptable: usize,
     pub deprecated: usize,
@@ -51,6 +53,7 @@ impl Summary {
     pub fn from_analysis(analysis: &Analysis) -> Summary {
         let mut summary = Summary {
             files: analysis.files.len(),
+            unreadable: analysis.unreadable_sources(),
             ..Summary::default()
         };
         for assessment in &analysis.assessments {
@@ -344,5 +347,11 @@ mod tests {
     fn names_come_from_the_last_component() {
         assert_eq!(project_name(Path::new("/home/me/shop")), "shop");
         assert_eq!(project_name(Path::new("/")), "/");
+    }
+
+    #[test]
+    fn a_summary_saved_before_unreadable_files_were_counted_still_loads() {
+        let old: Summary = toml::from_str("files = 3\nacceptable = 1\nnone = 1").unwrap();
+        assert_eq!((old.files, old.unreadable, old.total()), (3, 0, 1));
     }
 }

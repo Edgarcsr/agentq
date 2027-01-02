@@ -17,7 +17,9 @@ pub fn list() -> Value {
             "name": "scan",
             "description": "Scan a directory for cryptography that a quantum computer can break. \
                 Returns a JSON report, most urgent first, with the NIST status, the urgency \
-                from it and Mosca's inequality and post-quantum alternatives.",
+                from it and Mosca's inequality and post-quantum alternatives. Only some languages \
+                are analyzed: before calling a project clean, check `summary.languages` for any \
+                with `analyzed` false, and `unreadable` for files that could not be read.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -135,6 +137,7 @@ fn scan(arguments: &Value) -> Result<String, String> {
         manifests: &analysis.manifests,
         assessments,
         unassessed: &analysis.unassessed,
+        unreadable: &analysis.unreadable,
         knowledge_version: KnowledgeBase::embedded().version.clone(),
         lang,
     };

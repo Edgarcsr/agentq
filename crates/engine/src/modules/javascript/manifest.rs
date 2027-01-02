@@ -165,7 +165,7 @@ fn trimmed_line(source: &str, line: usize) -> String {
 /// Names a `package.json` lists directly, in any section.
 fn direct_names(manifest: &Path) -> HashSet<String> {
     let mut names = HashSet::new();
-    let Ok(text) = std::fs::read_to_string(manifest) else {
+    let Some(text) = crate::source::read(manifest) else {
         return names;
     };
     let Ok(json) = serde_json::from_str::<Value>(&text) else {

@@ -17,6 +17,8 @@ struct JsonReport<'a> {
     findings: Vec<&'a Assessment>,
     /// Uses of algorithms missing from the knowledge base, to review by hand.
     unassessed: &'a [Finding],
+    /// Files that could not be read as text, so nothing is known about them.
+    unreadable: &'a [std::path::PathBuf],
 }
 
 pub fn render(report: &Report) -> String {
@@ -30,6 +32,7 @@ pub fn render(report: &Report) -> String {
         summary: report.summary(),
         findings: report.sorted_assessments(),
         unassessed: report.unassessed,
+        unreadable: report.unreadable,
     };
     serde_json::to_string_pretty(&document).expect("report is serializable")
 }
